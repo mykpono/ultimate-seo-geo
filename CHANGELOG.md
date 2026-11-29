@@ -1,5 +1,42 @@
 # Changelog
 
+## [1.24.0] - 2026-11-28
+
+Every finding now says where it was seen and when, and a report can be re-checked against the live
+site before it goes out. A client who verified an earlier report re-fetched every site claim first:
+one finding did not reproduce because it named no page, and seven held only in part because a
+number had moved since it was read. Minor per D-020: a new script and a new summary key; scores and
+existing keys are unchanged.
+
+### Added
+- **`examples` on every summary finding:** `[{url, excerpt, fetched_at, url_source}]`, up to five.
+  A URL the check itself named comes first (`url_source: "check"`). A single-page check falls back to
+  the page it read, or to `/robots.txt` and `/llms.txt` for those checks (`"audited_url"`). A
+  crawl-wide check that named no page gets no example rather than a guessed one. `fetched_at` is when
+  that check read the site, with its UTC offset. `excerpt` is only text a script quoted from the page
+  (its `excerpt` or `snippet`), verbatim and cut to 300 characters; a script's `evidence` prose is
+  never taken for a quote. The HTML report shows them as a "Seen at" row on each finding card.
+- **`examples` on report source findings** (`render_report.py`), same shape; `url` may be a site
+  path (`/pricing`). The finding card renders them as "Seen at". `report_data_lint.py` warns
+  (`no-example`) on a `measured` or `sampled` site claim with none, accepts an explicit `[]` for
+  claims not about a page (Search Console, GA4, a CRM), errors (`bad-example`) on a malformed URL,
+  excerpt or date, and warns (`example-undated`) on one without `fetched_at`.
+- **`finding_reprobe.py`** re-checks findings before publishing. Given a summary it runs the audit
+  again at the same scope (quick or full, polite when the first run was; `--against` reads a
+  summary you already re-ran) and matches findings by key: **holds**, **changed** (the same problem
+  with different wording, usually a number: correct the copy), **does not hold** (its check ran and
+  no longer raises it), or **not re-checked** (its check was unmeasured or throttled on the re-run;
+  never counted as gone). For both summaries and report sources it re-fetches each example that
+  quotes text, one request at a time, and looks for the excerpt in the markup and the visible text;
+  quoted text that left the page does not hold, and a page that does not answer is **unreachable**.
+  Examples read more than `--max-age-days` ago (default 7) are listed, and findings that are new on
+  the re-run are listed separately. Markdown by default, `--json`, `--output`. Exit 0 when every
+  re-checked finding holds, 1 when one changed or does not hold, 3 when nothing could be re-checked.
+
+### Changed
+- The full-site audit and client report procedures (§ 2) end with the re-check, and the report
+  template documents `examples`. The script matrix and toolbox list `finding_reprobe.py`.
+
 ## [1.23.0] - 2026-11-25
 
 A full audit costs far fewer tokens. Before this release a Mode 1 audit read six instruction files

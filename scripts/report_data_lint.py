@@ -54,6 +54,13 @@ STRUCTURE_WORDS = re.compile(r"\b(page type|comparison pages?|alternatives pages
 CWV_NUMBER = re.compile(r"\b(?:LCP|INP|CLS|TTFB|FCP)\b[^\n.;]{0,25}?\d", re.I)
 BACKLINK_NUMBER = re.compile(r"\d[\d,.]*\s*(?:k\s*)?(?:referring domains|backlinks)\b", re.I)
 ID_RE = re.compile(r"^[A-Z]{1,2}\d{1,3}[a-z]?$")
+# A finding's examples: where it was seen, the text seen there, and when. fetched_at is a date or an
+# ISO date-time; url is absolute or a site path ("/pricing").
+EXAMPLE_URL_RE = re.compile(r"^(https?://\S+|/\S*)$")
+FETCHED_AT_RE = re.compile(r"^\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2}(:\d{2})?(\.\d+)?(Z|[+-]\d{2}:?\d{2})?)?$")
+# Site claims the author read: without the URL a reader cannot re-check them (a finding
+# the client could not reproduce named no page).
+EXAMPLE_EXPECTED = ("measured", "sampled")
 SECTION_ID_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_-]*$")
 
 # The report is one page (render_report.py): author sections are rendered as "<part>-<id>" next to
@@ -169,6 +176,7 @@ class Linter:
                 self.error("display-only-scored", where, "a display-only finding never carries a score")
             if f.get("evidence_status") == "weighted" and not f.get("machine_source"):
                 self.warn("weighted-without-source", where, '"weighted" evidence should name its machine_source')
+            self._check_examples(where, f)
             text = " ".join(str(f.get(k, "")) for k in ("title", "observation", "evidence"))
             # Every kind, not only opportunities: a defect reading "14 orphan pages" or
             # "no hub" is the same absence claim, and just as wrong from a partial crawl.
@@ -177,6 +185,32 @@ class Linter:
                                                    "sitemap or crawl (coverage.graph says the inventory is incomplete)")
             if f.get("evidence_status") == "not_measured" and (CWV_NUMBER.search(text) or BACKLINK_NUMBER.search(text)):
                 self.error("unmeasured-number", where, "Core Web Vitals or backlink numbers with evidence_status not_measured")
+
+    def _check_examples(self, where, f):
+        examples = f.get("examples")
+        if examples is None:
+            if f.get("kind") != "keep" and f.get("evidence_status") in EXAMPLE_EXPECTED:
+                self.warn("no-example", where, 'a site claim needs "examples": [{url, excerpt, fetched_at}] so a reader '
+                                               'can re-check it; set "examples": [] if it is not about a page '
+                                               '(Search Console, GA4, a CRM)')
+            return
+        if not isinstance(examples, list):
+            self.error("bad-example", where, '"examples" must be a list of {url, excerpt, fetched_at}')
+            return
+        for n, ex in enumerate(examples, 1):
+            at = f"{where} example {n}"
+            if not isinstance(ex, dict):
+                self.error("bad-example", at, "an example is an object {url, excerpt, fetched_at}")
+                continue
+            if not EXAMPLE_URL_RE.match(str(ex.get("url") or "")):
+                self.error("bad-example", at, '"url" must be absolute (https://...) or a site path ("/pricing")')
+            if ex.get("excerpt") is not None and not isinstance(ex.get("excerpt"), str):
+                self.error("bad-example", at, '"excerpt" must be text quoted from the page')
+            if not ex.get("fetched_at"):
+                self.warn("example-undated", at, '"fetched_at" says when the page was read; a stale number '
+                                                 "is how a finding ends up only partly right")
+            elif not FETCHED_AT_RE.match(str(ex["fetched_at"])):
+                self.error("bad-example", at, '"fetched_at" must be a date (2026-09-22) or an ISO date-time')
 
     def check_recommendations(self):
         recs = self._list("recommendations")

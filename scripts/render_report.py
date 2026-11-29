@@ -427,6 +427,25 @@ def tree_html(sections) -> str:
 
 # --- findings -------------------------------------------------------------------------
 
+def seen_at(ctx: Ctx, examples) -> str:
+    """A finding's examples: the page as a link, when it was read, and the text quoted from it."""
+    site = str((ctx.src.get("meta") or {}).get("site") or "").rstrip("/")
+    parts = []
+    for ex in examples if isinstance(examples, list) else []:
+        url = ex.get("url") if isinstance(ex, dict) else None
+        if not isinstance(url, str) or not url.strip():
+            continue
+        href = site + url if url.startswith("/") and site else url
+        text = (f'<a href="{esc(href)}" rel="nofollow noopener">{esc(url)}</a>'
+                if href.startswith(("http://", "https://")) else esc(url))
+        if ex.get("fetched_at"):
+            text += f' <span class="small">read {esc(str(ex["fetched_at"])[:16].replace("T", " "))}</span>'
+        if isinstance(ex.get("excerpt"), str) and ex["excerpt"].strip():
+            text += f'<br><q>{esc(ex["excerpt"])}</q>'
+        parts.append(text)
+    return "<br>".join(parts)
+
+
 def finding_card(ctx: Ctx, f: dict) -> str:
     kind = f.get("kind", "defect")
     sev = f.get("severity", "info")
@@ -442,6 +461,9 @@ def finding_card(ctx: Ctx, f: dict) -> str:
     if f.get("machine_source"):
         chips.append(chip("script: " + f["machine_source"].split(":")[0], "o", f["machine_source"]))
     rows = [("Observation", ctx.inline(f.get("observation"))), ("Evidence", ctx.inline(f.get("evidence")))]
+    seen = seen_at(ctx, f.get("examples"))
+    if seen:
+        rows.append(("Seen at", seen))
     if f.get("impact"):
         rows.append(("Impact", ctx.inline(f["impact"])))
     rows.append(("Confidence", f"<strong>{esc(f.get('confidence'))}</strong> · would be wrong if: {ctx.inline(f.get('falsifiability'))}"))
@@ -871,7 +893,8 @@ def sample_source() -> dict:
         "findings": [
             {"id": "F1", "kind": "defect", "severity": "critical", "order": 1, "title": "Brand demand is falling", "observation": "Clicks on the exact brand query fell 28%.",
              "evidence": "1,004 → 719 per 28 days, Search Console.", "evidence_status": "measured", "impact": "The homepage produces 44% of organic demo requests.",
-             "confidence": "Confirmed", "falsifiability": "Brand clicks recover without a paid change.", "fixes": ["T1"], "watch": "Brand clicks per 28 days, read at 8 weeks.", "depends_on": ["F2"]},
+             "confidence": "Confirmed", "falsifiability": "Brand clicks recover without a paid change.", "fixes": ["T1"], "watch": "Brand clicks per 28 days, read at 8 weeks.", "depends_on": ["F2"],
+             "examples": []},
             {"id": "F2", "kind": "risk", "severity": "high", "order": 2, "title": "Pipeline figures are not CRM-reconciled", "observation": "GA4 and CRM disagree.",
              "evidence": "GA4 demo requests only.", "evidence_status": "inferred", "impact": "Every pipeline figure carries this uncertainty.", "confidence": "Likely",
              "falsifiability": "CRM shows the same series.", "fixes": ["M1"], "watch": "GA4 vs CRM within 10%."},
@@ -879,7 +902,8 @@ def sample_source() -> dict:
              "evidence": "navigation_checker.py, 40 pages sampled.", "evidence_status": "display_only", "machine_source": "navigation:money_page_not_in_nav", "impact": "The most-cited page type is buried.",
              "confidence": "Confirmed", "falsifiability": "Contextual links exist.", "fixes": ["C1"], "watch": "Comparison prompt citations."},
             {"id": "F4", "kind": "keep", "severity": "info", "order": 4, "title": "AI crawlers are allowed and pages render server-side", "observation": "Nine allow groups; content readable without JavaScript.",
-             "evidence": "robots.txt and raw-HTML crawl.", "evidence_status": "measured", "confidence": "Confirmed", "falsifiability": "A rendering change."},
+             "evidence": "robots.txt and raw-HTML crawl.", "evidence_status": "measured", "confidence": "Confirmed", "falsifiability": "A rendering change.",
+             "examples": [{"url": "/robots.txt", "excerpt": "User-agent: GPTBot Allow: /", "fetched_at": "2026-09-14"}]},
         ],
         "recommendations": [
             {"id": "T1", "action": "Redirect `www` to the identical apex path in one hop", "fixes": ["F1"], "basis": "Documented", "validity": "Confirmed", "tier": "Gated",

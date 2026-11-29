@@ -983,6 +983,8 @@ def collect_data(
         for fut in as_completed(futures):
             name, script, result, elapsed = fut.result()
             data["sections"][name] = result
+            # When this check read the site: each finding's examples carry it as fetched_at.
+            data.setdefault("checked_at", {})[name] = _now_iso()
             status = "⚠️ error" if "error" in result and result.get("error") else "✅"
             print(f"  {status} {script} ({elapsed}s)")
 
@@ -1854,6 +1856,7 @@ def _summary_finding(issue: dict) -> dict:
         "status": None,
         "first_seen": None,
         "traffic_at_stake": issue.get("traffic"),
+        "examples": issue.get("examples") or [],
     }
 
 
@@ -2394,6 +2397,82 @@ def psi_metric_text(psi: dict, name: str) -> str:
 DISPLAY_ONLY_MAX_SEVERITY = "medium"
 
 
+def _now_iso() -> str:
+    """Local time with its UTC offset, to the second: a date a reader can compare across zones."""
+    return datetime.now().astimezone().isoformat(timespec="seconds")
+
+
+# Checks that read many pages of the site: a finding of theirs is about whichever
+# page the script names, never the audited URL, so they get no default example URL.
+# A guessed URL is how a report ends up citing a page that does not show the defect.
+CRAWL_CHECKS = frozenset({
+    "broken_links", "internal_links", "link_profile", "duplicate_content", "sitemap", "page_types",
+    "navigation", "architecture", "canonical", "programmatic_seo", "search_performance",
+})
+# Checks that read one file at the site root rather than the page.
+ROOT_FILE_CHECKS = {"robots": "/robots.txt", "ai_bot_access": "/robots.txt", "llms_txt": "/llms.txt"}
+MAX_EXAMPLES = 5
+EXCERPT_LIMIT = 300
+
+
+def _excerpt(text) -> Optional[str]:
+    """Quoted text cut to EXCERPT_LIMIT, verbatim (not HTML-escaped): finding_reprobe looks for it on the page."""
+    text = " ".join(str(text).split()) if isinstance(text, str) else ""
+    if not text:
+        return None
+    return text if len(text) <= EXCERPT_LIMIT else text[: EXCERPT_LIMIT - 1].rstrip() + "…"
+
+
+def _example_urls(issue: dict) -> list:
+    """The page URLs a script named on a finding, in order, without repeats."""
+    found = []
+    for key in ("url", "page"):
+        if isinstance(issue.get(key), str):
+            found.append((issue[key], None))
+    for key in ("urls", "pages", "examples"):
+        items = issue.get(key)
+        for item in items if isinstance(items, list) else []:
+            if isinstance(item, str):
+                found.append((item, None))
+            elif isinstance(item, dict) and isinstance(item.get("url"), str):
+                excerpt = item.get("excerpt") or item.get("snippet")
+                found.append((item["url"], excerpt if isinstance(excerpt, str) else None))
+    out, seen = [], set()
+    for url, excerpt in found:
+        url = url.strip()
+        if url.startswith(("http://", "https://")) and url not in seen:
+            seen.add(url)
+            out.append((url, excerpt))
+    return out
+
+
+def finding_examples(issue: dict, section: str, data: dict) -> list:
+    """Where a finding was seen and when: [{url, excerpt, fetched_at, url_source}].
+
+    url_source "check" is a URL the script itself named; "audited_url" is the
+    page (or root file) a single-page check read. A crawl-wide check that named
+    no page gets no example rather than a guessed one, and the finding says so
+    by having none. excerpt is text the script quoted from the page (its "excerpt" or
+    "snippet"), never generated here and never its "evidence" prose.
+    """
+    fetched_at = (data.get("checked_at") or {}).get(section) or data.get("timestamp")
+    # Only text the script says it quoted from the page. "evidence" is the script's own
+    # account of the problem; read as an excerpt it would never be found on the page.
+    quoted = next((issue[k] for k in ("excerpt", "snippet") if isinstance(issue.get(k), str) and issue[k].strip()), None)
+    named = _example_urls(issue)
+    if named:
+        return [{"url": url, "excerpt": _excerpt(excerpt or (quoted if len(named) == 1 else None)),
+                 "fetched_at": fetched_at, "url_source": "check"} for url, excerpt in named[:MAX_EXAMPLES]]
+    audited = data.get("url")
+    if section in CRAWL_CHECKS or not isinstance(audited, str) or not audited.startswith(("http://", "https://")):
+        return []
+    if section in ROOT_FILE_CHECKS:
+        parts = urlparse(audited)
+        audited = f"{parts.scheme}://{parts.netloc}{ROOT_FILE_CHECKS[section]}"
+    return [{"url": audited, "excerpt": _excerpt(quoted),
+             "fetched_at": fetched_at, "url_source": "audited_url"}]
+
+
 def _collect_issues(data: dict) -> list:
     issues = []
     for section_name, section_data in data["sections"].items():
@@ -2416,6 +2495,7 @@ def _collect_issues(data: dict) -> list:
                     "canonical_severity": canonical,
                     "section": section_name,
                     "source_issue": issue,
+                    "examples": finding_examples(issue, section_name, data),
                     **({"severity_capped_from": capped_from} if capped_from else {}),
                     **_recommendation_metadata(issue, section_name),
                 })
@@ -2423,7 +2503,8 @@ def _collect_issues(data: dict) -> list:
                 canonical = "critical" if "🔴" in issue else "medium" if "⚠" in issue else "info"
                 text = _plain(issue)
                 issues.append({"text": text, "finding": text, "fix": "", "severity": _SEVERITY_LEVEL[canonical],
-                               "canonical_severity": canonical, "section": section_name})
+                               "canonical_severity": canonical, "section": section_name,
+                               "examples": finding_examples({}, section_name, data)})
     issues.sort(key=lambda x: SEVERITY_SCALE.index(x["canonical_severity"]))
     for number, issue in enumerate(issues, 1):
         issue["id"] = f"F{number:02d}"
@@ -3122,6 +3203,23 @@ def _finding_kind(issue: dict) -> str:
     return issue.get("kind") or classify_finding(issue)["kind"]
 
 
+def seen_at_html(examples: list) -> str:
+    """Each example as a link, the time it was read and the quoted text: what a reader re-checks."""
+    parts = []
+    for ex in examples:
+        url = ex.get("url") if isinstance(ex, dict) else None
+        if not isinstance(url, str) or not url.startswith(("http://", "https://")):
+            continue
+        when = str(ex.get("fetched_at") or "")[:16].replace("T", " ")
+        text = f'<a href="{_esc(url)}" rel="nofollow noopener">{_esc(url)}</a>'
+        if when:
+            text += f' <span class="muted">read {_esc(when)}</span>'
+        if ex.get("excerpt"):
+            text += f'<br><q>{_esc(ex["excerpt"])}</q>'
+        parts.append(text)
+    return "<br>".join(parts)
+
+
 def _finding_card(issue: dict) -> str:
     fid = issue["id"]
     severity = issue["severity"]
@@ -3140,6 +3238,9 @@ def _finding_card(issue: dict) -> str:
         value = _supplied(source, *keys)
         if value:
             rows.append((field_label, _esc(value)))
+    seen = seen_at_html(issue.get("examples") or [])
+    if seen:
+        rows.append(("Seen at", seen))
     confidence = _confidence(source)
     falsifiability = _supplied(source, "falsifiability", "failure_check", "how_to_know_failed", "validation")
     if confidence or falsifiability:
