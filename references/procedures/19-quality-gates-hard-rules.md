@@ -42,6 +42,10 @@ This is an evaluator-optimizer pattern — one pass generates, a second pass eva
 
 **E-E-A-T is universal** — All competitive queries, December 2025.
 
+**Never invent an author** — Google names AI-generated headshots, made-up names and false credentials as deception that marks a low-quality page. Fix a missing author with a real person, a real reviewer, or honest organizational authorship.
+
+**AI-drafted text is a draft** — Google's guidance is to fact-check and review all AI-generated content before publishing, including titles, meta descriptions, structured data and alt text. Hand over anything this skill writes as a draft to check.
+
 **AI citation ≠ ranking** — 85% of pages ChatGPT retrieves are never cited. Being retrieved is necessary but not sufficient.
 
 **Mentions > Backlinks for AI** — 0.664 vs. 0.218 correlation. Brand mentions on third-party platforms matter more than link building for AI citation.

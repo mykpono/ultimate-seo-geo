@@ -80,6 +80,8 @@ def test_every_crawler_has_a_known_role():
     ("ChatGPT-User", "user"),
     ("Claude-User", "user"),
     ("Perplexity-User", "user"),
+    ("Google-Agent", "user"),
+    ("Google-GeminiNotebook", "user"),
     ("GPTBot", "training"),
     ("ClaudeBot", "training"),
     ("Google-Extended", "training"),

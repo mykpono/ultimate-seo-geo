@@ -16,7 +16,7 @@ Limits, repeated in every result:
     undercount crawlers on cached sites. Use CDN logs where you have them.
   * "Not seen" covers only the window the logs span; sampled or rotated logs
     undercount. It is never proof that a crawler does not visit.
-  * Only OpenAI, Anthropic and Perplexity publish IP ranges. Other crawlers'
+  * Only OpenAI, Anthropic, Perplexity and Google (for Google-Agent) publish IP ranges. Other crawlers'
     hits cannot be verified and may include spoofed user agents.
 
 Usage:
@@ -44,9 +44,10 @@ from robots_checker import AI_CRAWLER_ROLES
 from url_safety import validate_url
 
 
-# Published IP range files (checked 2026-09-14). All three vendors use the
-# {"prefixes": [{"ipv4Prefix": ...}]} shape; Anthropic publishes one list for
-# all of its crawlers.
+# Published IP range files (checked 2026-09-14; Google-Agent added 2026-11-30).
+# All four vendors use the {"prefixes": [{"ipv4Prefix": ...}]} shape; Anthropic
+# publishes one list for all of its crawlers, and Google publishes one list for
+# its user-triggered agents.
 IP_RANGE_URLS = {
     "OAI-SearchBot": "https://openai.com/searchbot.json",
     "ChatGPT-User": "https://openai.com/chatgpt-user.json",
@@ -56,6 +57,7 @@ IP_RANGE_URLS = {
     "ClaudeBot": "https://claude.com/crawling/bots.json",
     "Claude-SearchBot": "https://claude.com/crawling/bots.json",
     "Claude-User": "https://claude.com/crawling/bots.json",
+    "Google-Agent": "https://developers.google.com/static/crawling/ipranges/user-triggered-agents.json",
 }
 
 REFUSED_STATUSES = {401, 403, 406, 451}
@@ -92,7 +94,7 @@ LIMITS = [
     "crawlers on cached sites. Use CDN logs where you have them.",
     "Not seen covers only the window these logs span; sampled or rotated logs undercount. "
     "It is not proof that a crawler never visits.",
-    "Only OpenAI, Anthropic and Perplexity publish IP ranges. Hits from other crawlers "
+    "Only OpenAI, Anthropic, Perplexity and Google (Google-Agent) publish IP ranges. Hits from other crawlers "
     "cannot be verified and may include spoofed user agents.",
 ]
 
@@ -398,7 +400,7 @@ def main():
     parser.add_argument(
         "--verify-ips",
         action="store_true",
-        help="Fetch OpenAI, Anthropic and Perplexity published IP ranges and separate verified from spoofed requests",
+        help="Fetch OpenAI, Anthropic, Perplexity and Google-Agent published IP ranges and separate verified from spoofed requests",
     )
     parser.add_argument("--top-paths", type=int, default=10, help="Paths to list per crawler (default: 10)")
     parser.add_argument("--json", "-j", action="store_true", help="Output as JSON")

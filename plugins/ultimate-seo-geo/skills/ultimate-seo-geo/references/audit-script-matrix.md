@@ -106,6 +106,7 @@ LLM + checklist work uses these references; there is **no separate script** by d
 | Keyword / topic strategy | §7 | `references/keyword-strategy.md` |
 | Analytics / GSC / GA4 | §10 | `references/analytics-reporting.md` |
 | AI search narrative / GEO | §3 | `references/ai-search-geo.md` |
+| Google AI opt-in / opt-out controls, AI answer attribution, Google-Agent | §3 | `references/google-ai-controls.md` |
 | CORE-EEAT scoring | §6 | `references/core-eeat-framework.md` |
 | CITE domain rating | §6 | `references/cite-domain-rating.md` |
 | Entity optimization depth | §3 | `references/entity-optimization.md` |

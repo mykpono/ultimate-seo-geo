@@ -15,7 +15,7 @@ jobs:
     steps:
       - name: Audit staging
         id: seo
-        uses: mykpono/ultimate-seo-geo@v1.27.0
+        uses: mykpono/ultimate-seo-geo@v1.28.0
         with:
           url: https://staging.example.com/   # STAGING_URL: the deployed preview of this branch
           fail-on: critical                    # or: warning

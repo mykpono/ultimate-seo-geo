@@ -1,5 +1,51 @@
 # Changelog
 
+## [1.28.0] - 2026-11-30
+
+Guidance refresh against Google's own pages, checked 2026-11-30. Minor per D-020: a knowledge
+update plus two new crawler tokens. No check weights change and the Health Score is unchanged.
+
+### Added
+- **Main content and the four rater attributes.** `references/eeat-framework.md` now carries
+  Google's definition of main content and the four attributes raters judge it on: effort,
+  originality, talent or skill, and accuracy. The content procedure (§ 6) has a step to name the
+  weakest one per page. These are the attributes Google publishes; it publishes no longer list of
+  "signals".
+- **Deceptive authorship.** Google names AI-generated headshots, made-up names and false
+  credentials as deception that marks a low-quality page. The skill never recommends inventing an
+  author, and an author who cannot be found outside the site is raised as an open question, not
+  as a confirmed fake. Added as a § 19 hard rule.
+- **AI-generated content must be reviewed.** Google's generative AI guidance (updated October 1,
+  2026) asks for a manual fact-check of all AI-generated content before publishing, including
+  titles, meta descriptions, structured data and alt text. Anything this skill drafts is handed
+  over as a draft to check.
+- **Google's generative AI controls.** A new reference, `references/google-ai-controls.md`
+  (summarised in `references/ai-search-geo.md`), has a table of the controls
+  from Google's November 24, 2026 page: the Search generative AI control in Search Console,
+  `Google-Extended`, `GoogleOther`, the snippet directives and `noindex`, with what each does and
+  does not govern, and which to use for each owner goal. A site missing from AI Overviews while
+  ranking normally is first checked against the Search Console setting.
+- **How Google AI answers pick and attribute sources.** The four-step selection Google documents,
+  when Google shows no AI answer, and the documented steps when an answer misattributes a site.
+- **Google-Agent and Google-GeminiNotebook.** Both are user-triggered fetchers in
+  `robots_checker.py` (role `user`, so a block is never scored). `ai_bot_logs.py --verify-ips`
+  checks Google-Agent against Google's published range file. The reference has Google's firewall
+  and CDN checklist for allowing it. `Google-NotebookLM` is reported as a legacy token.
+- **Where Google announces updates, and how to send feedback.** Dashboard feed, the wait-a-week
+  rule, and Submit Feedback in Search Console with what it does and does not do.
+- **Back-button hijacking scope** from the FAQ added November 23, 2026, and the **EEA change to
+  the site reputation policy** (August 28, 2026).
+
+### Changed
+- **December 2026 core update** is recorded as pre-announced and not yet released, with the
+  areas Google's notice names. A pre-announcement is not a cause for a ranking change.
+- **Google-Extended** is described as covering Gemini training and grounding in Gemini Apps and
+  Vertex AI, not training only. It still has no effect on Google Search or AI Overviews.
+- **"E-E-A-T is universal"** in `references/eeat-framework.md` is now stated as this skill's
+  audit practice. Google's page says E-E-A-T is not itself a ranking factor, and Google never
+  said a core update extended it to all queries. The short forms in `AGENTS.md`,
+  `chatgpt/instructions.txt` and § 19 are unchanged.
+
 ## [1.27.0] - 2026-11-30
 
 The report now says whether a page can be quoted in AI answers, whether AI agents can operate it,
