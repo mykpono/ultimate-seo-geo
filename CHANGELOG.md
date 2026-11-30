@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.26.1] - 2026-11-30
+
+The GitHub Action can now be listed on the GitHub Marketplace. Patch per D-020: metadata only; no
+input, output or behaviour change.
+
+### Changed
+- **`action.yml` description is under 125 characters,** the Marketplace limit. It was 196, and the
+  Marketplace refused to list the Action. A test now keeps the description under the limit and
+  checks that the name and branding are present.
+
 ## [1.26.0] - 2026-11-30
 
 A report no longer recommends removing a page without checking who uses it, no longer states as
@@ -39,8 +49,6 @@ lint rules; scores and existing keys are unchanged.
   phrased as a missing section when the sitemap lists none of it.
 
 ### Changed
-- The GitHub Action's `action.yml` description is now under 125 characters, the GitHub Marketplace
-  limit, so the Action can be listed there.
 - § 2 says what to do with `internal-absence` and with a guarded fix; the report template documents
   `guard` and the new lint rules; § 26 and the script matrix describe `sections` and `--live-pages`.
 
