@@ -100,7 +100,9 @@ def test_summary_contract():
         "kind": "defect", "lane": "Assisted", "lane_reason": gr.LANE_REASONS["Assisted"],
         "code": "security.strict-transport-security-header-missing",
         "key": "security.strict-transport-security-header-missing", "status": None, "first_seen": None,
-        "traffic_at_stake": None}
+        "traffic_at_stake": None,
+        "examples": [{"url": "https://ex.com/", "excerpt": None, "fetched_at": "2026-09-14T10:00:00",
+                      "url_source": "audited_url"}]}
     assert summary["findings"][1]["severity"] == "medium" and summary["findings"][1]["level"] == "warning"
     json.dumps(summary)  # serialisable as-is
 

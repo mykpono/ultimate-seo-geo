@@ -56,6 +56,9 @@ A finding is one defect, risk, opportunity or strength with a stated consequence
 | `depends_on` / `blocks` | Finding and recommendation IDs |
 | `machine_source` | `check:finding_id` from the summary JSON when a script produced it; absent when human-derived |
 | `sources` | Source keys from `coverage.sources` |
+| `examples` | Where the finding was seen: `[{url, excerpt, fetched_at}]`, up to five. `url` is absolute or a site path (`/pricing`); `excerpt` is text quoted from that page, verbatim; `fetched_at` is the date or date-time it was read. Expected on `measured` and `sampled` findings (lint warning `no-example`); set `[]` when the claim is not about a page (Search Console, GA4, CRM). Findings from the summary JSON already carry them. Run `finding_reprobe.py` on the source before publishing |
+
+A finding a reader cannot re-check is a finding they cannot accept. The client who verified one report re-fetched every site claim: one did not reproduce because it named no page, and seven held only in part because a number had moved since it was read. `examples` answers the first; `finding_reprobe.py` (re-fetch each example, look for its excerpt) answers the second.
 
 Ordering in the Audit: by expected impact, as the author decides (`order` field), with a severity filter for the linter's view.
 
