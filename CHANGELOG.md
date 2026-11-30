@@ -1,5 +1,35 @@
 # Changelog
 
+## [1.29.0] - 2026-11-30
+
+One new display-only check. Minor per D-020: a new script and a new report panel. The Health
+Score and its weights are unchanged.
+
+### Added
+- **Main content: effort, originality, skill, accuracy (`main_content_attributes.py`).** Counts
+  the evidence a page's HTML shows for the four attributes Google says raters judge main content
+  on, 0 to 3 each:
+  - *Effort*: described images or video, data tables, step lists, code, a working tool, and
+    statements of work done first-hand.
+  - *Originality*: first-hand language, the site's own data or research, quoted people, its own
+    media or tool.
+  - *Talent or skill*: starts full and loses a point for a missing H1, long text with no
+    subheadings, walls of text or very long sentences, and content images without alt text.
+  - *Accuracy*: factual claims that sit beside an external source link or a footnote, a named
+    author or reviewer, and a published or updated date.
+  It also lists up to five claims for a person to fact-check, and the author it found.
+- **Report panel and findings.** `generate_report.py` runs the check on the audited page and shows
+  the table under Content. A finding is raised only when an attribute shows no evidence at all,
+  at Low severity, lane Human. Effort, originality and accuracy are Confidence: Hypothesis;
+  talent or skill is Likely.
+
+### Limits, stated in the output
+- It is an evidence count, not Google's rating and not a ranking signal. Originality cannot be
+  read from one page, and no script can tell whether a claim is true.
+- A plain-prose page by a real expert shows little of the evidence it looks for.
+- An author's name is read, never verified.
+- A homepage, a page of one-line blurbs, or a page with under 250 words of running prose reads
+  Not applicable, never weak. Run the script on an article, guide, review or tool page.
 ## [1.28.1] - 2026-11-30
 
 Seven defects found by running the report on a live Next.js site. Patch per D-020: behaviour

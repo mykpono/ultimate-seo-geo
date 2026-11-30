@@ -19,6 +19,7 @@ Each major automated check has a **script** you can run alone (usually with `--j
 | Wrong brand facts in recorded AI answers (year, HQ, founders, prices by segment, ratings, claims) | §3 | `citation_sampling.py` | `python scripts/citation_sampling.py runs.csv --facts references/brand-facts-example.json --json` (needs an `answer` column) |
 | Usable in AI answers: `nosnippet`, `max-snippet`, `data-nosnippet`, `noarchive` / `nocache` in robots meta tags and the `X-Robots-Tag` header | §3, §4 | `snippet_controls.py` | `python scripts/snippet_controls.py URL --json` (`--graph site_graph.json` reads every crawled page and says when a directive is site-wide) |
 | Readable by AI agents: buttons, links and form fields with no accessible name | §3 | `agent_readability.py` | `python scripts/agent_readability.py page.html --url URL --json` (`--graph site_graph.json` for every crawled page) |
+| Main content: evidence for Google's four rater attributes (effort, originality, talent or skill, accuracy) on one article-style page; display-only | §6 | `main_content_attributes.py` | `python scripts/main_content_attributes.py page.html --url URL --json` |
 | Hidden instructions to AI systems (prompt injection, invisible Unicode) | §3, §4 | `hidden_instructions.py` | `python scripts/hidden_instructions.py URL --json` (a saved HTML file also works) |
 | Security headers | §4 | `security_headers.py` | `python scripts/security_headers.py URL --json` |
 | Open Graph / Twitter | §4 | `social_meta.py` | `python scripts/social_meta.py URL --json` |

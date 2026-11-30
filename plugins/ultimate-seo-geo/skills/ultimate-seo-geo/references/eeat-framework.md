@@ -44,6 +44,8 @@ Raters are trained to judge main content on four attributes. Use them as the fra
 | **Talent or skill** | Clear writing, well-produced video, tools that work | | Whether it is well made. Specialist credentials are not always needed: Google's example is someone sharing how they cleared snow from a driveway |
 | **Accuracy** | Informational pages should be factually accurate | Easily verified factual errors | Facts, figures and dates against primary sources. YMYL content must be highly accurate and consistent with expert consensus |
 
+`scripts/main_content_attributes.py` counts the evidence for each attribute in a page's HTML (0–3 each) and lists the claims to fact-check. It is display-only: originality and accuracy cannot be read from markup, so its output is where a human review starts, not a rating.
+
 These four sit under Trust and do not replace the E-E-A-T weights below. When reporting, name the weakest attribute for the page and the specific addition that would raise it.
 
 ## Deceptive Authorship
