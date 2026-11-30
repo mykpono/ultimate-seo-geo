@@ -7,6 +7,7 @@ import argparse
 import json
 import re
 import sys
+from urllib.parse import urlparse
 
 from bs4 import BeautifulSoup
 
@@ -24,8 +25,18 @@ FILLER_PHRASES = (
     "seamlessly",
 )
 
+# A figure, or wording that points at a source. The bare nouns "report", "study",
+# "research" and "survey" are not enough: on one live site (2026-11-30) all six
+# hits were a reporting product describing itself ("The report is done when the
+# job is."). The noun has to come with a finding verb or an attribution.
+_FINDING_VERB = r"(?:shows?|showed|shown|finds?|found|suggests?|suggested|indicates?|indicated|reveals?|revealed|says?|said|states?|stated|reports?|reported|concluded?|estimates?|estimated)"
 UNSUPPORTED_CLAIM_RE = re.compile(
-    r"\b(\d+(?:\.\d+)?%|\d+x|\d{4}|study|research|survey|report|according to)\b",
+    r"\b(?:\d+(?:\.\d+)?%|\d+x|\d{4}|according to|researchers"
+    r"|(?:stud(?:y|ies)|research|surveys?)\s+(?:(?:by|from|of)\s+[^.,;]{1,60}?\s+)?" + _FINDING_VERB +
+    r"|reports?\s+(?:by|from)\s+[^.,;]{1,60}?\s+" + _FINDING_VERB +
+    r"|(?:a|an|one|another|recent|new|\d{4})\s+(?:[\w-]+\s+){0,2}(?:study|survey|meta-analysis)"
+    r"|(?:published|peer-reviewed)\s+(?:study|research|report|survey)"
+    r")(?:\b|(?<=%))",
     re.IGNORECASE,
 )
 
@@ -83,6 +94,12 @@ def _claim_sentences(html: str) -> list[str]:
             if UNSUPPORTED_CLAIM_RE.search(stripped):
                 sentences.append(sentence)
     return sentences
+
+
+def _is_home_page(url: str) -> bool:
+    """An http(s) URL whose path is empty or "/"."""
+    parts = urlparse(url or "")
+    return parts.scheme in ("http", "https") and parts.path in ("", "/")
 
 
 def _clip(text: str, limit: int = 160) -> str:
@@ -148,14 +165,17 @@ def analyze_html(html: str, url: str = "") -> dict:
                          + " | ".join(f"\"{_clip(c)}\"" for c in claims[:CLAIM_EXAMPLES])),
             "fix": "Add primary-source links near statistics, dates, studies, or market claims.",
         })
-    if not author_present:
+    # A site's home page is not an article: it has no author and no publication date
+    # to show, so neither is asked for there and neither costs score.
+    editorial = not _is_home_page(url)
+    if editorial and not author_present:
         score -= 10
         issues.append({
             "severity": "info",
             "finding": "No clear author/byline signal detected",
             "fix": "Add author or reviewer attribution on editorial content where relevant.",
         })
-    if not date_present:
+    if editorial and not date_present:
         score -= 5
         issues.append({
             "severity": "info",
@@ -168,6 +188,7 @@ def analyze_html(html: str, url: str = "") -> dict:
         "score": max(0, score),
         "word_count": word_count,
         "filler_phrases": filler_hits,
+        "byline_and_date_assessed": editorial,
         "claim_count": claim_count,
         "claim_examples": [_clip(c) for c in claims[:CLAIM_EXAMPLES]],
         "outbound_source_count": len(outbound_sources),

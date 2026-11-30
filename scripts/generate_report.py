@@ -579,7 +579,7 @@ def build_environment_fixes(data: dict) -> list:
             "info",
             "Performance measurement incomplete",
             "PageSpeed API returned an error, so CWV recommendations are less reliable.",
-            "Rerun `pagespeed.py` with `--api-key` and then prioritize LCP/INP/CLS fixes from that output.",
+            "Set `PAGESPEED_API_KEY` and re-run, then prioritize LCP/INP/CLS fixes from that output.",
         )
 
     # An unmeasured readability run (too little text in the raw HTML) says
@@ -2646,6 +2646,11 @@ TECH_CATEGORY_LABELS = {
 }
 
 
+# Categories whose tags are commonly injected after consent or first interaction.
+TECH_LATE_LOADED = ("analytics", "tag_manager")
+TECH_NOT_SEEN = "None in the served HTML. Consent-gated or lazy-loaded tags are not visible to this check."
+
+
 def _ms_text(value) -> str:
     if not isinstance(value, (int, float)):
         return "—"
@@ -3150,7 +3155,7 @@ def _check_panels(data: dict) -> dict:
     if psi.get("error") or not psi.get("performance_score"):
         detail = f" ({_esc(psi.get('error'))})" if psi.get("error") else ""
         psi_note = _notice(
-            f"Rerun <code>pagespeed.py --api-key YOUR_KEY</code> or check pagespeed.web.dev{detail}. "
+            f"Set <code>PAGESPEED_API_KEY</code> and re-run, or check pagespeed.web.dev{detail}. "
             "Without that data this report states no LCP, INP or CLS figures.",
             "flag",
             "PageSpeed data unavailable.",
@@ -3216,6 +3221,12 @@ def _check_panels(data: dict) -> dict:
     if tech and not tech.get("error"):
         by_cat = tech.get("by_category") or {}
         rows = [(label, _esc(", ".join(by_cat[cat]))) for cat, label in TECH_CATEGORY_LABELS.items() if by_cat.get(cat)]
+        # Analytics and tag managers are usually loaded after consent or on first
+        # interaction, so an empty match is shown as unseen, never as absent.
+        if rows:
+            order = list(TECH_CATEGORY_LABELS.values())
+            rows += [(TECH_CATEGORY_LABELS[cat], _esc(TECH_NOT_SEEN)) for cat in TECH_LATE_LOADED if not by_cat.get(cat)]
+            rows.sort(key=lambda row: order.index(row[0]))
         panels["technologies"] = (
             (_kv(rows) if rows else _notice("No known fingerprint matched. This proves nothing: sites can hide them."))
             + _notice("Detected from the homepage's HTML and response headers. Header fixes in this report name the "

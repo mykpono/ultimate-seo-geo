@@ -5,7 +5,7 @@ an aria-hidden .hero__bg, styled `.hero__poster{position:absolute;inset:0;
 width:100%;height:100%;object-fit:cover}`. On a 375x812 phone its box is 375x946,
 so cover draws the 1920px file 2608px wide: it is already below display
 resolution, and a srcset would make phones pick smaller, blurrier files. 1.21.2
-still raised "First <img> has no srcset attribute." for it.
+still raised "LCP candidate has no srcset attribute." for it.
 
 Inline fixtures only; nothing touches the network.
 """
@@ -21,7 +21,7 @@ sys.path.insert(0, os.path.join(ROOT, "scripts"))
 import image_checker  # noqa: E402
 
 SITE = "https://party-co.example/"
-NO_SRCSET = "First <img> has no srcset attribute."
+NO_SRCSET = "LCP candidate has no srcset attribute."
 NOT_ASSESSED = "LCP image is object-fit: cover; srcset not assessed."
 
 # Minified as Next.js inlines it: grouped selectors, a rule inside @media.

@@ -92,7 +92,7 @@ def test_lastmod_coverage_and_no_lastmod_info():
 
 
 def test_identical_lastmod_everywhere_is_a_warning():
-    r, issues = sc.analyze_lastmod(_entries(40, "2026-09-10"), check_pages=False, now=NOW)
+    r, issues = sc.analyze_lastmod(_entries(40, "2026-09-17"), check_pages=False, now=NOW)
     assert r["most_common_share"] == 1.0
     assert any("same date" in i["finding"] and i["severity"] == "warning" for i in issues)
 

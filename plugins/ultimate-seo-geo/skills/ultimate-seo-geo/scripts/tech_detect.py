@@ -25,6 +25,10 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
+# Tags in these categories are commonly injected after consent or on first
+# interaction, so they are missing from the served HTML of sites that do run them.
+LATE_LOADED = ("analytics", "tag_manager")
+NOT_SEEN_NOTE = "none in the served HTML; consent-gated or lazy-loaded tags are not visible to this check"
 CATEGORIES = ("cms", "framework", "ecommerce", "analytics", "tag_manager", "hosting", "cdn", "server")
 CATEGORY_LABELS = {
     "cms": "CMS / site builder", "framework": "JavaScript framework", "ecommerce": "Ecommerce",
@@ -184,6 +188,9 @@ def detect(html: str | None, headers: dict | None) -> dict:
         "primary_platform": next((by_category[c][0] for c in ("cms", "ecommerce", "framework") if by_category[c]), None),
         "hosting": (by_category["hosting"] or [None])[0],
         "cdn": (by_category["cdn"] or [None])[0],
+        # Late-loaded categories with no match: unseen, which is not the same as absent.
+        "not_seen": [c for c in LATE_LOADED if not by_category[c]],
+        "not_seen_note": NOT_SEEN_NOTE,
         "issues": issues,
     }
 
@@ -222,6 +229,8 @@ def main() -> int:
     for cat in CATEGORIES:
         if result["by_category"][cat]:
             print(f"  {CATEGORY_LABELS[cat]}: {', '.join(result['by_category'][cat])}")
+        elif cat in result["not_seen"] and result["technologies"]:
+            print(f"  {CATEGORY_LABELS[cat]}: {NOT_SEEN_NOTE}")
     for issue in result["issues"]:
         print(f"  [{issue['severity']}] {issue['finding']}")
     return 0

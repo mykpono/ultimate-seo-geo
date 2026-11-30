@@ -1,5 +1,48 @@
 # Changelog
 
+## [1.28.1] - 2026-11-30
+
+Seven defects found by running the report on a live Next.js site. Patch per D-020: behaviour
+fixes only. No check weights change. Scores move only where a finding was false.
+
+### Fixed
+- **Core Web Vitals were never measured in a report run with a key set.** `pagespeed.py` now reads
+  `PAGESPEED_API_KEY` when `--api-key` is not passed, so `generate_report.py` (which passes no key)
+  is no longer held to the shared public quota. The report's hints name the variable, not a flag the
+  report could not pass. The key is removed from any request error text.
+- **A false Critical "lazy LCP image" on a container-sized hero.** `image_checker.py` now reads the
+  page's own priority hints first: an `<img fetchpriority="high">` that is not declared small, then
+  an `<img>` named by a `<link rel="preload" as="image">` (`href` or `imagesrcset`). A decorative
+  image that fills its box (Next.js `fill`, or inline `position:absolute` with width and height
+  100%) counts as large. When the candidate is picked after decorative images of unknown size were
+  passed over, a lazy-loading finding is High with Confidence Likely, not Critical, and costs 10
+  points, not 20.
+- **LCP findings said "First `<img>`".** They now say "LCP candidate", which is what the code
+  reports. The three findings carry explicit codes equal to their old ones, so a `--previous`
+  comparison against an older summary does not read them as resolved and new.
+- **Product copy flagged as claims needing citations.** `content_quality.py` matched the bare words
+  "report", "study", "research" and "survey", so a reporting product describing itself was read as
+  six unsourced claims. A sentence is now a claim when it has a figure, or when one of those nouns
+  comes with a finding verb or an attribution ("a study found", "research shows", "a report from X
+  found", "according to").
+- **Byline and date asked of a home page.** `content_quality.py` no longer raises, or charges for,
+  a missing author or publication date when the URL path is `/`. New output key
+  `byline_and_date_assessed`.
+- **A phone number asked of any Organization.** `entity_checker.py` raised "No phone number detected
+  on page for LocalBusiness entity" for Organization schema. It now asks only when a node is a
+  LocalBusiness or one of its subtypes.
+- **Analytics that load after consent read as absent.** When other technologies are detected, the
+  report's Technologies panel now shows Analytics and Tag manager rows that say none was seen in
+  the served HTML and that consent-gated or lazy-loaded tags are not visible. `tech_detect.py`
+  prints the same line and adds `not_seen` and `not_seen_note` to its JSON.
+- **One shared `<lastmod>` date was always called the build time.** `sitemap_checker.py --lastmod`
+  keeps the warning when the shared date is the day of the run. An older shared date is Info and
+  asks to confirm that a sitewide change landed that day. New output key `most_common_is_today`.
+- **"Not organised by section" on theme-grouped sitemaps.** The finding now reads "N of M child
+  sitemap files hold more than one top-level path", names the files, and says theme grouping is fine.
+- **`agent_readability.py` given a URL failed with "No such file".** The positional argument now
+  accepts an `http(s)` URL and fetches it; a missing file says to pass saved HTML or a URL.
+
 ## [1.28.0] - 2026-11-30
 
 Guidance refresh against Google's own pages, checked 2026-11-30. Minor per D-020: a knowledge
