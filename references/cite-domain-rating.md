@@ -1,6 +1,5 @@
 <!-- Updated: 2026-08-23 | Review: 2027-02-23 -->
 <!-- 2026-08-23 review: SUPERSEDED by the 2026-08-23 re-review. The earlier pass marked this file 'verified, no change needed' on the basis of a grep for date-bearing and externally-sourced claims. Reading it end to end found: items score 0-10 while grade bands are 0-100 with no normalisation stated — a perfect domain graded 'Poor'. Scanning is not review. -->
-<!-- Source: domain-authority-auditor skill (aaron-he-zhu/cite-domain-rating) -->
 
 # CITE Domain Authority Rating Framework
 ## Updated: August 2026

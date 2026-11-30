@@ -1,6 +1,5 @@
 <!-- Updated: 2026-08-23 | Review: 2027-02-23 -->
 <!-- 2026-08-23 review: SUPERSEDED by the 2026-08-23 re-review. The earlier pass marked this file 'verified, no change needed' on the basis of a grep for date-bearing and externally-sourced claims. Reading it end to end found: signal 36 named the training-only crawler; AI Overviews/AI Mode collapsed into one column despite being distinct citation engines (bands rescaled /48 -> /60). Scanning is not review. -->
-<!-- Source: entity-optimizer skill (aaron-he-zhu) -->
 
 # Entity Optimization — Knowledge Graph, Brand Entity & AI Recognition
 ## Updated: August 2026

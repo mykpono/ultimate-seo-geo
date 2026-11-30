@@ -19,7 +19,7 @@ Full-site audits across many pages can fill the context window. When this happen
 3. **Continue with fresh context** — Resume from the checkpoint; load only the reference file for the next section being audited.
 4. **Final merge** — At the end, merge all compacted finding lines back into the full Finding/Evidence/Impact/Fix/Confidence format for delivery.
 
-This is adapted from Anthropic's [session memory compaction pattern](https://github.com/anthropics/claude-cookbooks/blob/main/misc/session_memory_compaction.ipynb), which uses background compaction + prompt caching to manage long-running agent conversations.
+This is a session memory compaction pattern: background compaction plus prompt caching to manage long-running agent conversations.
 
 ### Orchestrator-Workers: Parallel Script Execution
 
@@ -33,7 +33,7 @@ Orchestrator (this skill)
 └── Synthesize: merge all JSON → run finding_verifier.py → write report (not scored unless generate_report.py ran) → report_lint.py
 ```
 
-**Hard constraints:** Never delegate `generate_report.py` and individual script workers for the same URL simultaneously — they overlap and produce duplicate findings. Use one or the other. This pattern follows Anthropic's [Orchestrator-Workers pattern](https://github.com/anthropics/claude-cookbooks/blob/main/patterns/agents/orchestrator_workers.ipynb).
+**Hard constraints:** Never delegate `generate_report.py` and individual script workers for the same URL simultaneously — they overlap and produce duplicate findings. Use one or the other.
 
 ### DataForSEO MCP (Optional)
 
