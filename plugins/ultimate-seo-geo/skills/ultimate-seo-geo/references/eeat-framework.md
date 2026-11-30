@@ -1,12 +1,12 @@
-<!-- Updated: 2026-08-11 | Review: 2027-02-11 -->
+<!-- Updated: 2026-11-30 | Review: 2027-05-30 -->
 
 # E-E-A-T Evaluation Framework
-## Updated per Google Quality Rater Guidelines — September 2025 + May 2026 Core Update
+## Updated per Google's helpful-content and generative AI guidance (checked 2026-11-30) and the September 2025 Quality Rater Guidelines
 
 ---
 
 
-**Contents:** Updated per Google Quality Rater Guidelines — September 2025 + December 2025 Core Update · Overview · CRITICAL: December 2025 Core Update · YMYL (Your Money or Your Life) · Experience (Weight: 20%) · Expertise (Weight: 25%) · Authoritativeness (Weight: 25%) · Trustworthiness (Weight: 30%) · September 2025 QRG Updates · Overall Scoring Guide · Improvement Recommendations by Score · Quick E-E-A-T Audit Checklist · E-E-A-T Scoring Framework · Content Quality Minimums · Readability Scoring · 2025 Spam Categories (QRG September 2025)
+**Contents:** Overview · E-E-A-T on every competitive page · What Google's Own Page Says · Main Content: the Four Rater Attributes · Deceptive Authorship · AI-Generated Content: Review Before Publishing · YMYL (Your Money or Your Life) · Experience (Weight: 20%) · Expertise (Weight: 25%) · Authoritativeness (Weight: 25%) · Trustworthiness (Weight: 30%) · September 2025 QRG Updates · Overall Scoring Guide · Improvement Recommendations by Score · Quick E-E-A-T Audit Checklist · E-E-A-T Scoring Framework · Content Quality Minimums · Readability Scoring · 2025 Spam Categories (QRG September 2025)
 
 ## Overview
 
@@ -14,13 +14,59 @@ E-E-A-T = **E**xperience, **E**xpertise, **A**uthoritativeness, **T**rustworthin
 
 **Trustworthiness** is the most important factor — assessed based on the other three plus direct trust indicators.
 
-## E-E-A-T is Universal (December 2025+)
+## E-E-A-T on every competitive page
 
-> **E-E-A-T now applies to ALL competitive queries, not just YMYL.**
+> **This skill scores E-E-A-T on every competitive page, not only YMYL pages.**
 
-The December 2025 core update extended E-E-A-T evaluation to virtually all competitive queries, made author attribution standards tighter across ALL categories (not just health/finance), and penalized anonymous or generic authorship even for non-YMYL content. The May 2026 core update (May 21 – June 2, 2026) continued this trajectory.
+That is this skill's audit practice, based on what sites reported after the December 2025 and May 2026 core updates: anonymous and generic content lost ground outside health and finance too. It is not a Google statement. Google has never said a core update "extended E-E-A-T" to all queries, and it does not describe what any core update targets beyond its pre-announcement notes. Do not tell a client that Google penalizes anonymous authorship; say that clear, accurate authorship is what Google's guidance asks for (see below).
 
-**Key takeaway:** Even entertainment and lifestyle content now requires demonstrated expertise. Generic content no longer ranks — regardless of topical category.
+## What Google's Own Page Says
+
+Source: [Creating helpful, reliable, people-first content](https://developers.google.com/search/docs/fundamentals/creating-helpful-content) (checked 2026-11-30). When a third-party claim conflicts with this page, the page wins.
+
+- **E-E-A-T is not itself a ranking factor.** Google's systems look for a mix of signals that align with it.
+- **Trust is the most important element.** Experience, expertise and authoritativeness support trust, and a page need not show all of them.
+- **More weight on YMYL topics**: health, financial stability, safety, and the welfare of society.
+- **Quality raters do not control rankings**, and their ratings are not used directly in ranking.
+- **Word count is not a signal.** Asked whether Google prefers a word count, the page answers no. Changing dates or adding and removing text to look fresh does not help either.
+- **Who, How, Why.** Who created it (a byline that leads to background on the author), how it was made (including whether automation or AI was used, where a reader would reasonably ask), and why (to help people, not mainly to attract search visits).
+
+## Main Content: the Four Rater Attributes
+
+Google's page defines **main content** as any part of the page that directly helps it achieve its purpose. That includes the primary text and media, interactive features (calculators, tools, search), user contributions such as reviews and forum posts when they serve the purpose, tabbed or expandable sections, and the title and headings.
+
+Raters are trained to judge main content on four attributes. Use them as the frame for a page-level content review; they are the attributes Google names, and any longer list of "signals" from a tool vendor is that vendor's own rubric.
+
+| Attribute | What Google describes | Low example Google gives | What to check on the page |
+|---|---|---|---|
+| **Effort** | How much human work went into the content or the system behind it | Pages auto-generated from feeds; large amounts of generative AI text with no manual oversight or curation. Attribution does not replace original effort | Original analysis, testing, data, custom tools or media. Evidence a person curated and checked it |
+| **Originality** | Unique information or perspective not already on other sites | Rewrites and summaries of other pages | What this page says that the top results do not |
+| **Talent or skill** | Clear writing, well-produced video, tools that work | | Whether it is well made. Specialist credentials are not always needed: Google's example is someone sharing how they cleared snow from a driveway |
+| **Accuracy** | Informational pages should be factually accurate | Easily verified factual errors | Facts, figures and dates against primary sources. YMYL content must be highly accurate and consistent with expert consensus |
+
+These four sit under Trust and do not replace the E-E-A-T weights below. When reporting, name the weakest attribute for the page and the specific addition that would raise it.
+
+## Deceptive Authorship
+
+Google's page names **AI-generated headshots, made-up names and false credentials** used to make content look written by human experts as deception. It says deception makes a page untrustworthy and is a signal of a low-quality page.
+
+- **Never recommend inventing an author, persona or credential** to fill an authorship gap. A page with no named author is weaker than one with a real author, and stronger than one with a fake author.
+- Acceptable fixes for a missing author: a real named person with a bio that can be checked, a real reviewer ("reviewed by"), or honest organizational authorship with an editorial policy.
+- When auditing author pages, check that the person can be found outside the site (LinkedIn, publications, professional registers) and that listed credentials match. No script can verify identity, so report an unverifiable author as an open question for the owner, not as a confirmed fake.
+- A stock or generated portrait is not proof on its own. Raise it only together with other signs: no external footprint, credentials that cannot be found, one "author" across unrelated topics.
+
+## AI-Generated Content: Review Before Publishing
+
+Source: [Google Search's guidance on using generative AI content](https://developers.google.com/search/docs/fundamentals/using-gen-ai-content) (updated October 1, 2026 with material from the rater guidelines; checked 2026-11-30).
+
+- Using generative AI for research and structure is fine. Generating many pages without adding value may violate the scaled content abuse policy.
+- **All AI-generated content should be manually fact-checked and reviewed before publishing.** Models predict likely text and can state things that are false.
+- **The review covers metadata too**: title elements, meta descriptions, structured data and image alt text. Validate generated structured data against the feature's guidelines.
+- Give readers context on how automation was used where they would expect it.
+- **Ecommerce**: Merchant Center requires AI-generated images to carry IPTC `DigitalSourceType` `TrainedAlgorithmicMedia`, and AI-generated titles and descriptions to be labeled as such.
+- The guide points to rater guideline sections 4.6.5 (scaled content abuse) and 4.6.6 (main content with little or no effort, originality or added value).
+
+Apply this to the skill's own output: any title, description, schema or alt text this skill drafts is AI-generated, so hand it to the user as a draft to check, with facts marked for verification.
 
 **Note on E-E-A-T weights:** Google publishes no numeric E-E-A-T weights, only that "trust is the most important" dimension. The weights below (20/25/25/30) are this skill's internal scoring model for consistency, not Google's published values.
 
@@ -148,7 +194,7 @@ Google raters now formally evaluate whether content appears AI-generated:
 
 ### New Spam Categories (Penalized)
 - **Expired domain abuse**: Buying expired domains for their backlinks
-- **Site reputation abuse**: Using reputable site to host low-quality content
+- **Site reputation abuse**: Using reputable site to host low-quality content. Since August 28, 2026, enforcement differs inside the European Economic Area (see the table at the end of this file)
 - **Scaled content abuse**: Mass-producing content without unique value
 
 ### Elections and Civic Trust (NEW — Sept 2025)
@@ -278,3 +324,7 @@ Three new scalable spam categories added to the Quality Rater Guidelines:
 | **Expired domain abuse** | Buying expired domains for backlink equity, publishing unrelated content | Manual action risk |
 | **Site reputation abuse** | Using a reputable site's subdomain/subdirectory to host low-quality third-party content | Manual action risk |
 | **Scaled content abuse** | Mass-producing content (AI or human) without genuine value to manipulate rankings | Algorithmic demotion |
+
+**Site reputation policy in the EEA** (updated August 28, 2026): inside the European Economic Area, pages that fall under this policy may be treated as separate from the main domain and are not subject to manual action; earlier EEA manual actions under it are being lifted, and EEA sites have their own reconsideration process. Outside the EEA, manual action remains possible. For a site serving both, state which market a risk applies to.
+
+**Spam policies cover AI answers** (since May 15, 2026): attempts to manipulate generative AI responses in Google Search are spam. See § 19 rule 10c.

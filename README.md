@@ -2,7 +2,7 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![AGENTS.md](https://img.shields.io/badge/AGENTS.md-compatible-blue)](https://agents.md)
-[![Version](https://img.shields.io/badge/version-1.27.0-green.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.28.0-green.svg)](CHANGELOG.md)
 [![LLM-Agnostic](https://img.shields.io/badge/LLM--Agnostic-7%2B%20platforms-purple.svg)](#platform-compatibility)
 [![GitHub Marketplace](https://img.shields.io/badge/Marketplace-Ultimate%20SEO%20%2B%20GEO%20audit-blue?logo=github)](https://github.com/marketplace/actions/ultimate-seo-geo-audit)
 
@@ -235,7 +235,7 @@ Each finding carries a severity, a lane (Auto: safe to apply without sign-off; A
 The repository is also a GitHub Action, [listed on the GitHub Marketplace](https://github.com/marketplace/actions/ultimate-seo-geo-audit). It runs the audit, writes the digest to the job summary, prints findings as annotations, and fails the build on a score threshold or on critical findings:
 
 ```yaml
-- uses: mykpono/ultimate-seo-geo@v1.27.0
+- uses: mykpono/ultimate-seo-geo@v1.28.0
   with:
     url: https://staging.example.com/
     fail-on: critical      # or warning

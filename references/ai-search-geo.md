@@ -3,7 +3,7 @@
 # GEO Signals & AI Search Optimization Reference
 ## Updated: November 2026
 
-**Contents:** 2026 AI Search Landscape · Google's Own Guidance · Query Fan-Out · GEO Health Score · Citability Signals · Structural Readability · Authority & Brand Signals · Technical Accessibility · Multi-Modal Content · Platform-Specific Optimization · GEO Quick Wins · Brand Facts Page · Brand Mention Strategy · Wikipedia & Wikidata Entity Setup · Passage Indexing Optimization · DataForSEO MCP Integration · GEO Error Handling
+**Contents:** 2026 AI Search Landscape · Google's Own Guidance · Google's Generative AI Controls · Query Fan-Out · GEO Health Score · Citability Signals · Structural Readability · Authority & Brand Signals · Technical Accessibility · Multi-Modal Content · Platform-Specific Optimization · GEO Quick Wins · Brand Facts Page · Brand Mention Strategy · Wikipedia & Wikidata Entity Setup · Passage Indexing Optimization · DataForSEO MCP Integration · GEO Error Handling
 
 ---
 
@@ -36,6 +36,17 @@ Google's [Optimizing your website for generative AI features on Google Search](h
 - **Measurement:** the Search Console Generative AI performance report (AI features in Search and Discover). It has no API; see `references/analytics-reporting.md`.
 
 When a third-party claim about Google AI features conflicts with this page, the page wins.
+
+---
+
+## Google's Generative AI Controls
+
+Full detail: `references/google-ai-controls.md` (checked 2026-11-30). In every GEO audit:
+
+- **Search generative AI control** (a Search Console setting) governs whether a site's content and links appear in AI Overviews, AI Mode and Discover. Does not affect training. If a site ranks but is missing from AI answers, have the owner check it first; no script can read it.
+- **`Google-Extended`** (robots.txt) governs Gemini training and grounding in Gemini Apps and Vertex AI. It has no effect on Search, AI Overviews or AI Mode, so do not expect `Google-Extended` to do it when an owner wants out of AI answers.
+- **`nosnippet` and `max-snippet`** limit what is shown and can keep content from being a direct input to AI Overviews and AI Mode (`scripts/snippet_controls.py`).
+- The full file has the control-by-goal table, how AI answers pick and attribute sources, fixing a misattribution, and allowing Google-Agent.
 
 ---
 
@@ -282,9 +293,11 @@ Wikipedia and Wikidata entities are among the highest-signal sources for AI cita
 | meta-externalfetcher | Meta | User-initiated fetch | Allow. May bypass robots.txt |
 | Amzn-User | Amazon | User-initiated fetch (e.g. Alexa) | Allow. May not follow all robots.txt directives |
 | MistralAI-User | Mistral | User-initiated fetch | Allow |
+| Google-Agent | Google | User-initiated agent that navigates and acts on a site (added March 2026) | Allow. Generally ignores robots.txt; the control is the firewall or CDN |
+| Google-GeminiNotebook | Google | User-initiated fetch of URLs a Gemini Notebook user adds as sources | Allow. Generally ignores robots.txt |
 | GPTBot | OpenAI | Training | Optional. Allow for brand knowledge in future models, or block to opt out of training. No effect on ChatGPT search |
 | ClaudeBot | Anthropic | Training | Optional. No effect on Claude-SearchBot or Claude-User |
-| Google-Extended | Google | Control token, not a crawler (Gemini training) | Optional block. Does NOT affect Google Search or AI Overviews |
+| Google-Extended | Google | Control token, not a crawler (Gemini training, and grounding in Gemini Apps and Vertex AI) | Optional block. Does NOT affect Google Search or AI Overviews |
 | Applebot-Extended | Apple | Control token, not a crawler (Apple foundation-model training) | Optional block. Pages still appear in Apple search features |
 | meta-externalagent | Meta | Training and product indexing | Optional block |
 | Amazonbot | Amazon | Product improvement; may train Amazon AI models | Optional block |
@@ -293,17 +306,19 @@ Wikipedia and Wikidata entities are among the highest-signal sources for AI cita
 | CCBot | Common Crawl | Open training dataset | Optional block |
 | cohere-ai | Cohere | Training (Cohere models) | Optional block |
 
-Roles follow each vendor's own crawler documentation (checked September 2026), and `scripts/robots_checker.py` carries the same roles:
+Roles follow each vendor's own crawler documentation (checked September 2026; Google's rows checked 2026-11-30), and `scripts/robots_checker.py` carries the same roles:
 
 - **Search** crawlers build the index that AI answers cite. Blocking one is a visibility defect.
 - **User** fetchers read a page when someone asks. Several vendors say these may ignore robots.txt.
 - **Training** crawlers and control tokens govern model training. Blocking them is a licensing choice, not a visibility defect.
 
-**Legacy tokens**: `anthropic-ai` and `Claude-Web` (Anthropic) and `FacebookBot` (Meta) no longer appear in their vendors' crawler documentation. Do not rely on rules that name only these tokens; name the current tokens above instead.
+**Legacy tokens**: `anthropic-ai` and `Claude-Web` (Anthropic) and `FacebookBot` (Meta) no longer appear in their vendors' crawler documentation, and Google renamed `Google-NotebookLM` to `Google-GeminiNotebook` in July 2026. Do not rely on rules that name only these tokens; name the current tokens above instead.
 
 **Firewalls and CDNs can refuse what robots.txt allows.** robots.txt is advice; a WAF or CDN bot rule is enforcement. A site can allow OAI-SearchBot in robots.txt and still answer it with a 403 or a JavaScript challenge, which a crawler that does not run JavaScript cannot pass. `scripts/ai_bot_access.py` fetches a URL as a browser and as each search and user-fetch crawler, then compares the responses. It sends the crawler's user agent from the audit machine, not from the vendor's published IP ranges, and a firewall that verifies bots by IP can treat the real crawler differently. Report a refusal as a **suspected** block and confirm it in the firewall or CDN logs before recommending a rule change. 429 and 5xx responses are inconclusive.
 
-**Key distinction**: Blocking `Google-Extended` prevents Gemini training but does NOT affect Googlebot, Google Search rankings, or AI Overviews. Blocking `GPTBot` blocks training but does NOT block `OAI-SearchBot` (search) or `ChatGPT-User` (browsing).
+**Allowing Google-Agent**: Google's firewall and CDN checklist is in `references/google-ai-controls.md`.
+
+**Key distinction**: Blocking `Google-Extended` prevents Gemini training and grounding in Gemini Apps, but does NOT affect Googlebot, Google Search rankings, or AI Overviews. Blocking `GPTBot` blocks training but does NOT block `OAI-SearchBot` (search) or `ChatGPT-User` (browsing).
 
 ### robots.txt — Recommended Configuration for AI Visibility
 ```

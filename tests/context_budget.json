@@ -5,8 +5,8 @@
   "routes": {
     "Quick look (\"how does my site look?\", first call, no time for a crawl)": 17000,
     "Full scored audit": 38000,
-    "AI citations / GEO": 79000,
-    "Content, E-E-A-T, AI-drafted text": 37000,
+    "AI citations / GEO": 80500,
+    "Content, E-E-A-T, AI-drafted text": 41500,
     "Schema": 44000,
     "Technical / CWV": 47000,
     "Crawl / indexation": 55000,

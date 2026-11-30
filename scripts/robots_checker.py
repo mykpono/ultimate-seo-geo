@@ -41,9 +41,11 @@ AI_CRAWLER_ROLES = {
     "meta-externalfetcher": "user",
     "Amzn-User": "user",
     "MistralAI-User": "user",
+    "Google-Agent": "user",             # Google agents acting for a user; Google says user-triggered fetchers generally ignore robots.txt
+    "Google-GeminiNotebook": "user",    # fetches URLs a Gemini Notebook user added as sources (was Google-NotebookLM)
     "GPTBot": "training",
     "ClaudeBot": "training",
-    "Google-Extended": "training",      # control token — does NOT affect Google Search or AI Overviews
+    "Google-Extended": "training",      # control token: Gemini training and grounding in Gemini Apps / Vertex AI; no effect on Google Search inclusion or ranking
     "Applebot-Extended": "training",    # control token — does not crawl, does not affect Apple search
     "meta-externalagent": "training",
     "Amazonbot": "training",
@@ -63,6 +65,7 @@ LEGACY_AI_TOKENS = {
     "anthropic-ai": "ClaudeBot, Claude-SearchBot and Claude-User",
     "Claude-Web": "ClaudeBot, Claude-SearchBot and Claude-User",
     "FacebookBot": "meta-externalagent, meta-webindexer and meta-externalfetcher",
+    "Google-NotebookLM": "Google-GeminiNotebook",
 }
 
 # Search engine crawlers whose full block takes the site out of web search.

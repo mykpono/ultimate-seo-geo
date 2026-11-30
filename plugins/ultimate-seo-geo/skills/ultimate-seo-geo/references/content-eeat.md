@@ -1,4 +1,4 @@
-<!-- Updated: 2026-08-23 | Review: 2027-02-23 -->
+<!-- Updated: 2026-11-30 | Review: 2027-05-30 -->
 <!-- 2026-08-23 review: re-read end to end 2026-08-23: no further defects — aggregation formula added in 1.12.3; September 2025 QRG still current -->
 
 # Content Quality & AI Citation Analysis
@@ -320,6 +320,9 @@ Google raters now formally assess whether content appears AI-generated.
 - No author attribution
 - Factual inaccuracies from AI hallucination
 - No specific examples, statistics, or first-hand data
+
+### Google's Own Rule (checked 2026-11-30)
+Google's [generative AI content guidance](https://developers.google.com/search/docs/fundamentals/using-gen-ai-content) says AI-generated content should be manually fact-checked and reviewed before publishing, and that this includes titles, meta descriptions, structured data and alt text. Its helpful-content page has raters judge main content on effort, originality, talent or skill, and accuracy, and names AI-generated headshots, made-up names and false credentials as deception. Details and the audit rules that follow from them are in `references/eeat-framework.md` → Main Content, Deceptive Authorship, AI-Generated Content.
 
 ---
 

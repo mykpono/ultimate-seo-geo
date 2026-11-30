@@ -244,7 +244,8 @@ As of 2025-2026, managing AI crawlers is a critical technical SEO consideration.
 | Claude-User | `Claude-User` | Claude user-initiated fetch | Allow |
 | GPTBot | `GPTBot` | OpenAI training | Optional. No effect on ChatGPT Search |
 | ClaudeBot | `ClaudeBot` | Anthropic training | Optional. No effect on Claude search |
-| Google-Extended | `Google-Extended` | Gemini training ONLY | Optional block — does NOT affect Google Search |
+| Google-Extended | `Google-Extended` | Gemini training, and grounding in Gemini Apps and Vertex AI | Optional block — does NOT affect Google Search or AI Overviews |
+| Google-Agent | `Google-Agent` | Google agents acting for a user | Allow in the firewall or CDN; generally ignores robots.txt |
 | Bytespider | `Bytespider` | ByteDance/TikTok AI | Optional block |
 | CCBot | `CCBot` | Common Crawl dataset | Optional block |
 
@@ -380,7 +381,7 @@ Lighthouse 13.4.0 is the latest stable version as of August 2026. Key changes:
 
 ## Google Core Updates (2026)
 
-- **December 2026 Core Update**: Listed on the Search Status Dashboard on November 24, 2026; check its status before citing it.
+- **December 2026 Core Update**: Pre-announced on the Search Status Dashboard on November 24, 2026 and scheduled for December; not released as of 2026-11-30. Google says it covers how its systems understand and rank relevant content, including for longer and more complex questions, and personalized results. Check its status before citing it.
 - **November 2026 Core Update**: November 10 to about November 24, 2026 (dashboard duration 13 days 20 hours).
 - **May 2026 Core Update**: Rolled out May 21 to June 2, 2026. Continued the December 2025 trajectory of universal E-E-A-T enforcement.
 - **March 2026 Core Update**: Completed April 8, 2026 (rollout March 27 to April 8).
@@ -402,6 +403,12 @@ Google spam policy targets sites that manipulate browser back-button behavior (p
 - Multiple `history.pushState` calls on page load that prevent back navigation
 - Redirect loops triggered on `popstate` events
 - Pages that re-redirect users back to themselves when back button is pressed
+
+Scope, from the FAQ Google added to the policy on November 23, 2026 (the policy itself dates from April 13, 2026):
+- It applies to any in-browser visit, including visitors arriving from Discover or from social media
+- It does not apply to app navigation or "open in app" behaviour
+- Working with an ad platform is not a violation in itself; action is taken on pages that show the behaviour, so check third-party ad and widget scripts on the affected templates
+- Users can report it through the spam report form
 
 ---
 

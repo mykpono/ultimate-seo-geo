@@ -225,7 +225,7 @@ These ranges are for orientation. With Search Console access, judge a query agai
 
 | Update | Dates | Notes |
 |---|---|---|
-| **December 2026 core update** | Listed Nov 24, 2026 | On the dashboard as an information entry with no duration yet (checked 2026-11-25). Check its status before attributing late-November changes to it |
+| **December 2026 core update** | Pre-announced Nov 24, 2026 | Scheduled for December, not released as of 2026-11-30. Google's notice names improvements to how its systems understand and rank relevant content, including for longer and more complex questions, and to personalized results. A pre-announcement moves no rankings: do not attribute a late-November change to it |
 | **November 2026 core update** | Nov 10 – ~Nov 24, 2026 | Dashboard duration 13 days 20 hours. Global, all languages |
 | **September 2026 spam update** | Sep 24 – ~Oct 8, 2026 | Dashboard duration 13 days 16 hours |
 | **August 2026 spam update** | Aug 18–21, 2026 | Global, all languages |
@@ -236,6 +236,10 @@ These ranges are for orientation. With Search Console access, judge a query agai
 | **February 2026 Discover update** | Feb 5–27, 2026 | |
 
 **Search Console data anomalies** (Google's [data anomalies](https://support.google.com/webmasters/answer/6211453) page): a logging error lowered impressions in the Generative AI performance report for **Nov 9–11, 2026**, and for **Aug 13–17, 2026** (later restored). These affect reporting only, not rankings: exclude those days before reading a trend from that report. Google advises waiting at least a week after an update completes before comparing Search Console data.
+
+**Where Google announces updates** ([How to stay informed on Google Search ranking updates](https://developers.google.com/search/docs/ranking/stay-informed), added November 24, 2026): pre-announcements, rollout starts and completions go on the Search Status Dashboard, which has an Atom/RSS feed. Google gives notice for significant ranking changes such as core updates and for policy changes that may require site changes. After an update, wait until it is marked complete plus at least one full week before judging Search Console data, then compare against a week before the rollout began, by search type.
+
+**Feedback on an update**: a verified owner can use Submit Feedback in Search Console with the update's hashtag (for example `#NovemberCoreUpdate2026`), the affected queries with country and language, example URLs and before-and-after data. Google reviews these in aggregate and makes no manual ranking change for a single URL, so present it to a client as a signal to Google, not as a recovery step.
 
 **Do not attribute a traffic change to an update that is not on the dashboard.** If a client reports a
 drop and no confirmed update covers the window, it is unconfirmed volatility or a site-side cause —

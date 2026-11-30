@@ -6,7 +6,10 @@
 
 | Update | Date | Impact |
 |---|---|---|
-| **E-E-A-T universal** | December 2025 | Applies to ALL competitive queries — not just YMYL |
+| **E-E-A-T universal** | December 2025 | Scored on ALL competitive pages — not just YMYL. This is the skill's practice; Google says E-E-A-T is not itself a ranking factor |
+| **Main content attributes** | Google helpful-content page, checked 2026-11-30 | Raters judge effort, originality, talent or skill, accuracy. Name the weakest one per page |
+| **Deceptive authorship** | Same page | AI headshots, made-up names, false credentials mark a low-quality page. Never recommend inventing an author |
+| **AI content review** | Google gen-AI guidance, October 1, 2026 | Manually fact-check all AI-generated content before publishing, metadata and structured data included |
 | **AI content quality** | September 2025 QRG | AI content acceptable if genuine E-E-A-T; penalized without unique value |
 | **Helpful Content System merged** | March 2024 | Merged into core algorithm — helpfulness weighted continuously |
 | **Google AI Mode** | May 2025 | Available in 180+ countries; delivers **zero blue links** — AI citation is the only visibility mechanism; traditional rankings do not appear |
@@ -32,6 +35,7 @@
 3. **Identify the weakest factor** — this is the highest-leverage fix.
 4. **Check word count**: Blog post 1,500+, Service page 800+, Homepage 500+, Product page 300+. These are topical coverage floors, not targets — Google has confirmed word count is NOT a direct ranking factor. A focused 500-word page that thoroughly answers the query outranks a padded 2,000-word page. Cover the topic fully, then stop.
 5. **Check for thin content signals**: copied definitions, no original research, no first-hand examples, no author bio.
+5b. **Rate the main content on Google's four attributes** — effort, originality, talent or skill, accuracy (`references/eeat-framework.md` → Main Content). Name the weakest and what would raise it. If the author cannot be found outside the site, raise it as an open question; never recommend a made-up author or credential.
 6. **Recommend specific additions** — not "add experience signals," but "add a section with real test results showing [specific outcome] from [specific test]."
 
 **Key insight**: AI can mimic expertise but not fabricate genuine Experience. First-hand signals are the #1 E-E-A-T differentiator post-Dec 2025.
