@@ -82,7 +82,7 @@ def run_script(script_name: str, args: list, timeout: int = 120) -> dict:
 # on it, so they are marked unmeasured with the status instead.
 PAGE_LEVEL_CHECKS = (
     "onpage", "readability", "article", "schema_validation", "image_seo",
-    "hidden_instructions", "citability",
+    "hidden_instructions", "citability", "agent_readability",
 )
 
 
@@ -251,6 +251,55 @@ def _platform_hint(primary: str, area: str) -> str:
     return platform_map.get(primary, fallback).get(area, fallback.get(area, ""))
 
 
+# Where response headers are set, by host or CDN (from tech_detect.py). A header
+# fix names the file or setting on the platform the site actually runs on.
+HOSTING_HEADER_HINTS = {
+    "Vercel": "On Vercel, set them in `vercel.json` `headers` (or `next.config.js` `headers()` for Next.js).",
+    "Netlify": "On Netlify, set them in `netlify.toml` `[[headers]]` or a `_headers` file in the publish directory.",
+    "Cloudflare": "Behind Cloudflare, add them with a Response Header Transform Rule (or a `_headers` file on Cloudflare Pages).",
+    "Amazon CloudFront": "On CloudFront, attach a response headers policy to the distribution's cache behaviour.",
+    "GitHub Pages": "GitHub Pages cannot set custom headers: put a CDN such as Cloudflare in front and set them there.",
+    "Fastly": "On Fastly, set them in VCL (`vcl_deliver`) or with a header rule in the service configuration.",
+    "Akamai": "On Akamai, add them with a Property Manager 'Modify Outgoing Response Header' behaviour.",
+    "WP Engine": "On WP Engine, add them under Web Rules in the User Portal.",
+    "Kinsta": "On Kinsta, ask support to add them to the site's Nginx configuration, or set them at Cloudflare.",
+    "Fly.io": "On Fly.io, set them in the app server (or a proxy in front); fly.toml cannot add response headers.",
+    "Render": "On Render static sites, add them under Settings > Headers; on web services set them in the app.",
+    "Microsoft Azure": "On Azure Static Web Apps, set `globalHeaders` in `staticwebapp.config.json`; elsewhere in the app or Front Door rules.",
+    "Google Cloud": "On Google Cloud, set them in the app, or in a load balancer custom response header.",
+}
+
+
+def hosting_header_hint(env: dict) -> str:
+    """How to set response headers on the site's detected host or CDN, else ""."""
+    for name in (env.get("hosting"), env.get("cdn")):
+        if name and name in HOSTING_HEADER_HINTS:
+            return HOSTING_HEADER_HINTS[name]
+    return ""
+
+
+def merge_technologies(data: dict) -> None:
+    """Fold tech_detect.py's result into data["environment"].
+
+    The HTML-only platform guess stays when it found one; the technology scan
+    fills it when it did not, and always adds hosting, CDN and the full list.
+    """
+    tech = (data.get("sections") or {}).get("technologies")
+    if not isinstance(tech, dict) or tech.get("error") or not tech.get("measured"):
+        return
+    env = data.setdefault("environment", {})
+    primary = tech.get("primary_platform")
+    if primary and env.get("primary", "Unknown") == "Unknown":
+        runtime = next((label for cat, label in (("cms", "Managed CMS"), ("ecommerce", "Managed CMS / Commerce"),
+                                                 ("framework", "JavaScript Framework"))
+                        if primary in (tech.get("by_category") or {}).get(cat, [])), "Unknown")
+        env.update({"primary": primary, "runtime": runtime, "confidence": "medium",
+                    "signals": [f"tech_detect.py: {primary}"], "alternatives": env.get("alternatives") or []})
+    env["hosting"] = tech.get("hosting")
+    env["cdn"] = tech.get("cdn")
+    env["technologies"] = {cat: names for cat, names in (tech.get("by_category") or {}).items() if names}
+
+
 def build_environment_fixes(data: dict) -> list:
     """Build actionable issue fixes tailored to detected environment."""
     env = data.get("environment", {})
@@ -321,7 +370,7 @@ def build_environment_fixes(data: dict) -> list:
             "warning",  # HTTPS with headers missing is a middle tier; no HTTPS is the failing one
             f"{len(missing_headers)} security headers missing",
             "Missing headers reduce trust and can expose the site to browser/security risks.",
-            _platform_hint(platform, "headers"),
+            " ".join(part for part in (_platform_hint(platform, "headers"), hosting_header_hint(env)) if part),
         )
 
     if not llm.get("exists"):
@@ -899,6 +948,7 @@ def build_site_graph(url: str, polite: bool = False, delay: float = 0.0) -> str 
 QUICK_SKIPPED_CHECKS = (
     "broken_links", "internal_links", "pagespeed", "link_profile", "duplicate_content",
     "programmatic_seo", "page_types", "navigation", "architecture", "article",
+    "accessibility", "best_practices",
 )
 QUICK_SKIP_REASON = "skipped by --quick (homepage checks only)"
 
@@ -915,9 +965,10 @@ _THROTTLE_TEXT = re.compile(r"\bHTTP\s*429\b|\b429\s+(?:Client Error|Too Many Re
                             re.IGNORECASE)
 _STATUS_KEY = re.compile(r"(?:^|_)(?:status|status_code|http_status|code)$", re.IGNORECASE)
 # Google API quotas, not the audited site: PageSpeed and Search Console have their own hints.
-THROTTLE_IGNORED_CHECKS = ("pagespeed", "search_performance")
+THROTTLE_IGNORED_CHECKS = ("pagespeed", "search_performance", "accessibility", "best_practices")
 # Checks that read the shared site graph inherit its throttling.
-GRAPH_CHECKS = ("internal_links", "page_types", "navigation", "architecture", "sitemap")
+GRAPH_CHECKS = ("internal_links", "page_types", "navigation", "architecture", "sitemap",
+                "ai_snippets", "agent_readability")
 POLITE_DELAY_DEFAULT = 2.0
 
 
@@ -977,6 +1028,31 @@ def discard_throttled(data: dict, graph_hits: int = 0) -> dict:
         }
     data["throttled"] = dict(sorted(hits.items()))
     return data["throttled"]
+
+
+# Lighthouse categories pagespeed.py reads in the same call, reported as checks of their own.
+LIGHTHOUSE_SECTIONS = {"accessibility": "accessibility", "best_practices": "best_practices"}
+
+
+def split_lighthouse_sections(data: dict) -> None:
+    """Lift pagespeed.py's accessibility and best-practices blocks into sections of their own.
+
+    They are display-only checks: their findings are shown, the Health Score is
+    unchanged. When PageSpeed failed they are unmeasured with its error.
+    """
+    sections = data.get("sections") or {}
+    psi = sections.get("pagespeed")
+    if not isinstance(psi, dict):
+        return
+    for name, key in LIGHTHOUSE_SECTIONS.items():
+        if name in sections and sections[name].get("skipped"):
+            continue
+        block = psi.get(key)
+        if isinstance(block, dict) and block.get("score") is not None:
+            sections[name] = {**block, "url": psi.get("url"), "source": "pagespeed.py (Lighthouse)"}
+        else:
+            sections[name] = {"error": psi.get("error") or "PageSpeed returned no score for this category.",
+                              "measured": False}
 
 
 def collect_data(
@@ -1094,6 +1170,9 @@ def collect_data(
         ("local_signals", "local_signals_checker.py", [url]),
         ("preferred_sources", "preferred_sources_checker.py", [url]),
         ("indexnow_probe", "indexnow_checker.py", [url, "--probe"]),
+        # Display-only: snippet controls, technologies (never in CHECK_WEIGHTS)
+        ("ai_snippets", "snippet_controls.py", [url] + (["--graph", graph_path] if graph_path else [])),
+        ("technologies", "tech_detect.py", [url]),
     ]
     if gsc_property:
         analyses.append(("search_performance", "gsc_insights.py", [gsc_property, "--all"]))
@@ -1121,6 +1200,8 @@ def collect_data(
         analyses.append(("image_seo", "image_checker.py", [html_path, "--base-url", url]))
         analyses.append(("hidden_instructions", "hidden_instructions.py", [html_path]))
         analyses.append(("citability", "citability_checker.py", [html_path]))
+        analyses.append(("agent_readability", "agent_readability.py",
+                         [html_path, "--url", url] + (["--graph", graph_path] if graph_path else [])))
 
     def _run_one(item: tuple) -> tuple:
         name, script, args = item
@@ -1146,6 +1227,8 @@ def collect_data(
             status = "⚠️ error" if "error" in result and result.get("error") else "✅"
             print(f"  {status} {script} ({elapsed}s)")
 
+    split_lighthouse_sections(data)
+
     # Prefer canonical_checker URL when raw HTML had no <link rel="canonical">
     op = data["sections"].get("onpage", {})
     cansec = data["sections"].get("canonical", {})
@@ -1168,6 +1251,7 @@ def collect_data(
     if graph_path and os.path.exists(graph_path):
         os.unlink(graph_path)
 
+    merge_technologies(data)
     data["environment_fixes"] = build_environment_fixes(data)
 
     sp = data["sections"].get("search_performance")
@@ -1605,9 +1689,14 @@ CHECK_GROUP = {
     "local_signals": "local",
     "page_types": "content", "navigation": "links", "architecture": "links",
     "search_performance": "on_page",
+    "ai_snippets": "geo", "agent_readability": "geo",
+    "accessibility": "technical", "best_practices": "technical", "technologies": "technical",
 }
 # Structure checks report findings but carry no score: shown, never weighted.
-DISPLAY_ONLY_CHECKS = ("page_types", "navigation", "architecture", "search_performance")
+# The snippet, agent-readability, Lighthouse accessibility / best-practices and
+# technology checks join them until validated on real audits (v1.14.0 contract).
+DISPLAY_ONLY_CHECKS = ("page_types", "navigation", "architecture", "search_performance",
+                       "ai_snippets", "agent_readability", "accessibility", "best_practices", "technologies")
 CONFIDENCE_LABELS = ("Confirmed", "Likely", "Hypothesis")
 
 # Who acts on a finding. The vocabulary is the recommendation register's
@@ -1642,6 +1731,8 @@ CHECK_LANE = {
     "entity": "Human", "link_profile": "Human",
     "page_types": "Decision",
     "search_performance": "Auto",
+    "ai_snippets": "Assisted", "agent_readability": "Auto", "accessibility": "Auto",
+    "best_practices": "Assisted", "technologies": "Auto",
 }
 # A finding's own words outrank its check's usual lane: a robots.txt edit raised
 # by any check is still high-risk, and no check can create a Wikipedia article.
@@ -1918,6 +2009,7 @@ def build_summary(data: dict, scores: dict) -> dict:
         "categories": categories,
         "counts": counts,
         "findings": [_summary_finding(i) for i in issues],
+        "issue_counts": {t["check"]: t["count"] for t in issue_counts(data, issues)},
         "action_plan": {
             lane: [i["id"] for i in items] for lane, items in build_action_plan(issues, scores).items()
         },
@@ -1975,9 +2067,11 @@ def group_scores(scores: dict) -> dict:
         result[group] = {
             "label": label,
             "score": score,
+            "grade": _grade(score) if score is not None else None,
             "share": round(100 * weight / measured_total, 1) if measured_total else 0.0,
             "status": status,
             "checks": weighted,
+            "measured_checks": len(measured),
             "unmeasured": [k for k in weighted if k in failed],
             "_value": value,
             "_share": 100 * weight / measured_total if measured_total else 0.0,
@@ -2016,6 +2110,8 @@ def _summary_finding(issue: dict) -> dict:
         "traffic_at_stake": issue.get("traffic"),
         "examples": issue.get("examples") or [],
         "guard": issue.get("guard"),
+        "reach": issue.get("reach"),
+        "reach_hint": issue.get("reach_hint"),
     }
 
 
@@ -2260,6 +2356,11 @@ CHECK_LABELS = {
     "navigation": "Navigation and breadcrumbs",
     "architecture": "Site architecture",
     "search_performance": "Search performance (Search Console)",
+    "ai_snippets": "Usable in AI answers (snippet controls)",
+    "agent_readability": "Readable by AI agents",
+    "accessibility": "Accessibility (Lighthouse)",
+    "best_practices": "Best practices (Lighthouse)",
+    "technologies": "Technologies",
 }
 
 _SEVERITY_ORDER = {"critical": 0, "warning": 1, "info": 2, "pass": 3}
@@ -2539,6 +2640,31 @@ def render_all_recommendations(data: dict) -> str:
     return html
 
 
+TECH_CATEGORY_LABELS = {
+    "cms": "CMS / site builder", "ecommerce": "Ecommerce", "framework": "JavaScript framework",
+    "analytics": "Analytics", "tag_manager": "Tag manager", "hosting": "Hosting", "cdn": "CDN", "server": "Web server",
+}
+
+
+def _ms_text(value) -> str:
+    if not isinstance(value, (int, float)):
+        return "—"
+    return f"{value / 1000:.2f} s" if value >= 1000 else f"{int(value)} ms"
+
+
+def _lighthouse_audits_html(block, title: str) -> str:
+    """Measured / no-data counts and the failing audits of one Lighthouse category."""
+    if not isinstance(block, dict) or not block.get("total"):
+        return ""
+    rows = [f'<tr><td>{_esc(a.get("title"))}</td><td class="mono small">{_esc(a.get("id"))}</td>'
+            f'<td class="n">{_esc(a.get("score"))}</td><td class="n">{_esc(a.get("items") if a.get("items") is not None else "—")}</td>'
+            f'<td class="small">{_esc(a.get("display") or "")}</td></tr>' for a in (block.get("failing") or [])[:15]]
+    head = (f'{title} · {block.get("measured", 0)} of {block.get("total", 0)} audits measured, '
+            f'{block.get("no_data", 0)} no data')
+    return _subhead(head) + (_table(["Audit", "Id", "Score", "Elements", "Value"], rows) if rows else
+                             _notice("Every measured audit scored 90 or more.", "good"))
+
+
 def psi_metric_text(psi: dict, name: str) -> str:
     """One Core Web Vital from pagespeed.py's "metrics" as "2,340 ms (good, field)", else "—".
 
@@ -2637,6 +2763,47 @@ def finding_examples(issue: dict, section: str, data: dict) -> list:
              "fetched_at": fetched_at, "url_source": "audited_url"}]
 
 
+# A finding on at least this share of the pages a check read (and at least
+# SITEWIDE_MIN_PAGES of them) is reported as living in a shared layout or the
+# server setup: one fix clears every page.
+SITEWIDE_SHARE = 0.8
+SITEWIDE_MIN_PAGES = 3
+SITEWIDE_HINT = "Probably in your shared layout or server setup: fixing it once fixes every page."
+# Checks that read one site-wide setting (response headers, robots.txt, root
+# files, the HTTP to HTTPS redirect) rather than a page: their findings are
+# fixed once, in the server, CDN or a root file.
+WHOLE_SITE_CHECKS = ("security", "redirects", "robots", "ai_bot_access", "sitemap", "llms_txt", "indexnow_probe")
+WHOLE_SITE_HINT = "Whole site: one setting in the server, CDN or a root file covers every page."
+# navigation_checker.py findings about the header and footer: the links repeat on
+# every page because one layout prints them.
+LAYOUT_FINDING_TYPES = ("nav_link_broken", "nav_link_redirect", "footer_link_dump", "nav_generic_anchor",
+                        "money_page_not_in_nav")
+LAYOUT_HINT = "In the shared header or footer layout: fixing it once fixes every page."
+
+
+def finding_reach(issue: dict, section: str) -> tuple:
+    """("sitewide" | "whole_site" | None, hint) for one script finding.
+
+    sitewide: the script said so ("scope": "sitewide"), or its pages_affected /
+    pages_checked show the defect on nearly every page it read. whole_site: the
+    check reads a site-wide setting. Otherwise None: one page, or not known.
+    """
+    try:
+        affected = int(issue.get("pages_affected"))
+        checked = int(issue.get("pages_checked"))
+    except (TypeError, ValueError):
+        affected = checked = 0
+    if str(issue.get("scope") or "").lower() == "sitewide" or (
+            checked >= SITEWIDE_MIN_PAGES and affected / checked >= SITEWIDE_SHARE):
+        count = f" Seen on {affected} of {checked} pages checked." if checked else ""
+        return "sitewide", SITEWIDE_HINT + count
+    if section == "navigation" and str(issue.get("type") or "") in LAYOUT_FINDING_TYPES:
+        return "sitewide", LAYOUT_HINT
+    if section in WHOLE_SITE_CHECKS:
+        return "whole_site", WHOLE_SITE_HINT
+    return None, None
+
+
 def _collect_issues(data: dict) -> list:
     issues = []
     for section_name, section_data in data["sections"].items():
@@ -2651,6 +2818,7 @@ def _collect_issues(data: dict) -> list:
                     capped_from, canonical = canonical, DISPLAY_ONLY_MAX_SEVERITY
                 finding = _plain(issue.get("finding", "")) or _plain(str(issue))
                 fix = str(issue.get("fix", "") or "")
+                reach, reach_hint = finding_reach(issue, section_name)
                 issues.append({
                     "text": f"{finding} — Fix: {fix}" if fix else finding,
                     "finding": finding,
@@ -2659,6 +2827,8 @@ def _collect_issues(data: dict) -> list:
                     "canonical_severity": canonical,
                     "section": section_name,
                     "source_issue": issue,
+                    "reach": reach,
+                    "reach_hint": reach_hint,
                     "examples": finding_examples(issue, section_name, data),
                     **({"severity_capped_from": capped_from} if capped_from else {}),
                     **_recommendation_metadata(issue, section_name),
@@ -2666,8 +2836,10 @@ def _collect_issues(data: dict) -> list:
             elif isinstance(issue, str):
                 canonical = "critical" if "🔴" in issue else "medium" if "⚠" in issue else "info"
                 text = _plain(issue)
+                reach, reach_hint = finding_reach({}, section_name)
                 issues.append({"text": text, "finding": text, "fix": "", "severity": _SEVERITY_LEVEL[canonical],
                                "canonical_severity": canonical, "section": section_name,
+                               "reach": reach, "reach_hint": reach_hint,
                                "examples": finding_examples({}, section_name, data)})
     issues.sort(key=lambda x: SEVERITY_SCALE.index(x["canonical_severity"]))
     for number, issue in enumerate(issues, 1):
@@ -2983,14 +3155,72 @@ def _check_panels(data: dict) -> dict:
             "flag",
             "PageSpeed data unavailable.",
         )
+    lab = psi.get("lab_metrics") or {}
+    lab_rows = [(f'{m.get("label", k)} (lab)', _esc(_ms_text(m.get("value")))) for k, m in lab.items()]
     panels["pagespeed"] = (
         psi_note
         + _kv([("Performance", _esc(psi.get("performance_score") or "—")),
                ("LCP", _esc(psi_metric_text(psi, "LCP"))),
                ("INP", _esc(psi_metric_text(psi, "INP"))),
-               ("CLS", _esc(psi_metric_text(psi, "CLS")))])
+               ("CLS", _esc(psi_metric_text(psi, "CLS")))] + lab_rows)
+        + _lighthouse_audits_html(psi.get("performance_audits"), "Diagnostics below 90")
         + render_recommendations(psi)
     )
+    for key, noun in (("accessibility", "Accessibility"), ("best_practices", "Best practices")):
+        block = get(key)
+        if block and not block.get("error"):
+            panels[key] = (
+                _kv([(f"{noun} score", _esc(block.get("score"))),
+                     ("Audits measured", _esc(f'{block.get("measured", 0)} of {block.get("total", 0)}')),
+                     ("No data", _esc(block.get("no_data", 0))),
+                     ("Passed", _esc(block.get("passed", 0)))])
+                + _lighthouse_audits_html(block, "Failing audits")
+                + _notice("Display-only: shown here, never part of the Health Score. One page (the audited URL), "
+                          "read from the same PageSpeed Insights call as the Core Web Vitals.")
+            )
+
+    sn = get("ai_snippets")
+    if sn and not sn.get("error"):
+        controls = sn.get("controls") or {}
+        rows = [f'<tr><td class="mono">{_esc(name)}</td><td class="n">{_esc(c.get("pages"))}</td>'
+                f'<td>{_esc(c.get("engines") or "")}</td><td class="small">{_esc(c.get("stated_as") or "")}</td></tr>'
+                for name, c in controls.items()]
+        panels["ai_snippets"] = (
+            _kv([("Pages checked", _esc(sn.get("pages_checked"))),
+                 ("Read from", _esc("site graph" if sn.get("source") == "site_graph" else "the audited page")),
+                 ("X-Robots-Tag header", _yes_no(sn.get("header_measured")))])
+            + (_table(["Directive", "Pages", "Applies to", "As stated"], rows) if rows else
+               _notice("No robots directive keeps these pages out of search snippets or AI answers.", "good"))
+            + _notice("Google reads nosnippet, max-snippet and data-nosnippet for snippets and for AI Overviews and "
+                      "AI Mode; Bing reads NOARCHIVE and NOCACHE for Copilot answers. noindex is listed but reported by "
+                      "the on-page checks.")
+        )
+
+    ar = get("agent_readability")
+    if ar and not ar.get("error") and ar.get("measured"):
+        counts = ar.get("counts") or {}
+        affected = ar.get("pages_affected") or {}
+        examples = [f'<li class="mono small">{_esc(e)}</li>' for k in ("button", "field", "link")
+                    for e in (ar.get("examples") or {}).get(k, [])[:2]]
+        panels["agent_readability"] = (
+            _kv([("Pages checked", _esc(ar.get("pages_checked"))),
+                 ("Unnamed buttons", _esc(f'{counts.get("button", 0)} on {affected.get("button", 0)} page(s)')),
+                 ("Unlabelled form fields", _esc(f'{counts.get("field", 0)} on {affected.get("field", 0)} page(s)')),
+                 ("Unnamed links", _esc(f'{counts.get("link", 0)} on {affected.get("link", 0)} page(s)'))])
+            + (_subhead("Examples from the audited page") + f'<ul class="recs">{"".join(examples)}</ul>' if examples else "")
+            + _notice("Browsing agents and screen readers pick controls by their accessible name. Read from raw HTML: "
+                      "a name set by script after load is not seen.")
+        )
+
+    tech = get("technologies")
+    if tech and not tech.get("error"):
+        by_cat = tech.get("by_category") or {}
+        rows = [(label, _esc(", ".join(by_cat[cat]))) for cat, label in TECH_CATEGORY_LABELS.items() if by_cat.get(cat)]
+        panels["technologies"] = (
+            (_kv(rows) if rows else _notice("No known fingerprint matched. This proves nothing: sites can hide them."))
+            + _notice("Detected from the homepage's HTML and response headers. Header fixes in this report name the "
+                      "detected host where it has its own place to set them.")
+        )
 
     img = get("image_seo")
     missing_pct = img.get("missing_alt_pct")
@@ -3385,6 +3615,9 @@ def seen_at_html(examples: list) -> str:
     return "<br>".join(parts)
 
 
+REACH_LABELS = {"sitewide": "Site-wide", "whole_site": "Whole site"}
+
+
 def _finding_card(issue: dict) -> str:
     fid = issue["id"]
     severity = issue["severity"]
@@ -3417,6 +3650,8 @@ def _finding_card(issue: dict) -> str:
         rows.append(("Traffic at stake", _esc(traffic_text(issue["traffic"]))))
     if issue["fix"]:
         rows.append(("Fix", _esc(issue["fix"])))
+    if issue.get("reach_hint"):
+        rows.append(("Where", f'<strong>{_esc(REACH_LABELS.get(issue.get("reach"), ""))}</strong> · {_esc(issue["reach_hint"])}'))
     if issue.get("guard"):
         g = issue["guard"]
         rows.append(("Before acting", f'<strong>{_esc(GUARD_LABELS[g["verdict"]])}</strong> · {_esc(g["note"])}'))
@@ -3524,11 +3759,58 @@ def build_fix_prompt(data: dict, items: list) -> str:
         "",
     ]
     for issue in items:
-        line = f"- {issue['id']} [{issue['section']}] {issue['finding']}"
-        if issue.get("fix"):
-            line += f" Fix: {issue['fix']}"
-        lines.append(line)
+        lines.append(_prompt_line(issue))
     return "\n".join(lines)
+
+
+def _prompt_line(issue: dict) -> str:
+    line = f"- {issue['id']} [{issue['section']}] {issue['finding']}"
+    if issue.get("fix"):
+        line += f" Fix: {issue['fix']}"
+    if issue.get("reach") == "sitewide":
+        line += " (Site-wide: fix it in the shared layout or server setup, once.)"
+    urls = [e["url"] for e in issue.get("examples") or [] if e.get("url_source") == "check"][:3]
+    if urls:
+        line += " Seen at: " + ", ".join(urls)
+    return line
+
+
+def build_agent_handoff(data: dict, issues: list, scores: dict) -> str:
+    """The "Fix with AI" export: every finding an agent can work on, as one Markdown brief.
+
+    The Auto lane is for the agent to fix and re-check; the Assisted lane is for
+    it to draft and show before anything ships. Human, Decision and data-gap
+    items are listed for context and left alone.
+    """
+    plan = build_action_plan(issues, scores)
+    when = _short_date(data.get("timestamp"))
+    out = [
+        f"# Fix with AI: {data.get('url')} ({when})",
+        "",
+        "Using the ultimate-seo-geo skill in Mode 3 (Execute), work through this list from the automated report.",
+        "Show each change before applying it. After the changes ship, re-run generate_report.py with --previous "
+        "pointing at this run's JSON summary to confirm the findings are gone.",
+        "",
+    ]
+    sections = (
+        ("Auto", "## Fix now (Safe change class)",
+         "Change and re-check these. Skip any that turns out to need a robots.txt, canonical, redirect, noindex "
+         "or hreflang edit, and list it at the end instead."),
+        ("Assisted", "## Draft, then wait for approval (High-risk change class)",
+         "Draft the change and the exact diff, list what it affects, and do not apply it until a person approves."),
+    )
+    for lane, title, rule in sections:
+        items = plan.get(lane) or []
+        if not items:
+            continue
+        out += [title, "", rule, ""] + [_prompt_line(i) for i in items] + [""]
+    rest = [i for lane in ("Human", "Decision") for i in plan.get(lane) or []]
+    if rest:
+        out += ["## For context only (needs a person or a decision; do not act)", ""]
+        out += [f"- {i['id']} [{i['section']}] {i['finding']}" for i in rest] + [""]
+    if not any(plan.get(lane) for lane in ("Auto", "Assisted")):
+        out += ["No finding in this run is for an agent to fix.", ""]
+    return "\n".join(out).rstrip() + "\n"
 
 
 def _plan_row(issue: dict, gains: dict, since: dict = None) -> str:
@@ -3771,13 +4053,16 @@ def _render_score(data: dict, scores: dict, stamp: str, statuses: dict) -> str:
         score = info.get("score")
         n_checks = len(info.get("checks") or [])
         n_unmeasured = len(info.get("unmeasured") or [])
-        sub = f"{n_checks} {'check' if n_checks == 1 else 'checks'}"
+        n_measured = info.get("measured_checks", n_checks - n_unmeasured)
+        sub = (f"{n_measured} of {n_checks} {'check' if n_checks == 1 else 'checks'} measured"
+               if n_checks else "no weighted check applies")
         if n_unmeasured:
             sub += f" · {n_unmeasured} not measured"
         if info.get("share"):
             sub += f" · {info['share']}% of score"
         status = info.get("status", "")
-        chip = _chip({"Strong": "g", "Needs work": "h", "Gap": "c"}.get(status, "o"), status)
+        chip = _chip({"Strong": "g", "Needs work": "h", "Gap": "c"}.get(status, "o"),
+                     f"{info['grade']} · {status}" if info.get("grade") else status)
         if score is None:
             track = '<div class="track nm"></div><div class="val nm">—</div>'
         else:
@@ -3801,6 +4086,52 @@ def _render_score(data: dict, scores: dict, stamp: str, statuses: dict) -> str:
         f'<div class="bars" role="img" aria-label="Score by category">{"".join(bars)}</div></div>'
         '<p class="small prose">Category shares are the weights of the checks that ran, renormalised. A category with '
         "a hatched track was not measured or does not apply; it never reads as a low score.</p>"
+    )
+
+
+def issue_counts(data: dict, issues: list) -> list:
+    """[{"check", "label", "count", "pages_checked"}] for every check that ran, most findings first.
+
+    count is the check's findings that name work (data gaps are left out). A
+    check that did not run or does not apply is left out rather than shown as
+    0, so a zero always means "looked, found nothing".
+    """
+    counts = {}
+    for issue in issues:
+        if issue.get("kind") != "data_gap":
+            counts[issue["section"]] = counts.get(issue["section"], 0) + 1
+    out = []
+    for key, label in CHECK_LABELS.items():
+        section = _source_section(data.get("sections") or {}, key)
+        if not isinstance(section, dict) or not section or section.get("error") or section.get("skipped"):
+            continue
+        if key == "pagespeed" and not section.get("performance_score"):
+            continue
+        status, _label = _check_status(key, section, None)
+        if status == "na":
+            continue
+        out.append({"check": key, "label": label, "count": counts.get(key, 0),
+                    "pages_checked": section.get("pages_checked")})
+    out.sort(key=lambda e: (-e["count"], e["label"]))
+    return out
+
+
+def _render_issue_strip(data: dict, issues: list) -> str:
+    tiles = issue_counts(data, issues)
+    if not tiles:
+        return ""
+    cells = []
+    for t in tiles:
+        css = "hit" if t["count"] else "zero"
+        cells.append(f'<a class="itile {css}" href="#check-{t["check"]}"><b>{t["count"]}</b>'
+                     f'<span>{_esc(t["label"])}</span></a>')
+    with_findings = sum(1 for t in tiles if t["count"])
+    return (
+        '<div class="sec-head"><span class="sec-n">04a</span><h2 id="issues-h">Issues found</h2>'
+        f'<span class="small mono">{with_findings} of {len(tiles)} checks with findings</span></div>'
+        '<p class="small prose">Findings per check, for every check that ran. Zero means the check looked and found '
+        "nothing; checks that did not run or do not apply are left out. Select one to open the check.</p>"
+        f'<div class="istrip">{"".join(cells)}</div>'
     )
 
 
@@ -4158,6 +4489,8 @@ def generate_html(data: dict, scores: dict, options=None, previous_summary=None)
     )
 
     need_you = len(plan["Human"]) + len(plan["Decision"])
+    fix_button = (f'<a class="fix-ai" href="#lane-auto">Fix with AI · {len(plan["Auto"])}</a>'
+                  if plan["Auto"] else "")
     lane_figs = (
         '<div class="figs lanes" aria-label="Who acts">'
         f'<div><div class="fig {"up" if plan["Auto"] else ""}">{len(plan["Auto"])}</div><a class="label" href="#{"lane-auto" if plan["Auto"] else "plan"}">AI can fix now</a></div>'
@@ -4195,7 +4528,7 @@ def generate_html(data: dict, scores: dict, options=None, previous_summary=None)
     print_css = _load_template_asset("print.css", "")
 
     nav_items = [("verdict", "Verdict"), ("plan", "Action plan"), ("questions", "Open questions"),
-                 ("score", "Score"), ("coverage", "Coverage")]
+                 ("score", "Score"), ("issues", "Issues"), ("coverage", "Coverage")]
     shape_html = _render_site_shape(data)
     if shape_html:
         nav_items.append(("shape", "Site shape"))
@@ -4217,6 +4550,7 @@ def generate_html(data: dict, scores: dict, options=None, previous_summary=None)
         f"<style>{css}\n{print_css}</style>\n</head>\n<body>\n"
         '<header class="top"><div class="top-in">'
         '<div class="top-row"><p class="eyebrow">SEO + GEO report · automated checks</p>'
+        f'{fix_button}'
         '<button type="button" class="theme-toggle" id="theme-toggle">Theme: system</button></div>'
         f"<h1>{_esc(domain)}</h1>"
         f'<p class="sub">{_esc(lede)}</p>'
@@ -4235,6 +4569,7 @@ def generate_html(data: dict, scores: dict, options=None, previous_summary=None)
         f'<section id="plan" aria-labelledby="plan-h">{_render_action_plan(data, scores, issues, delta)}</section>\n'
         f'<section id="questions" aria-labelledby="questions-h">{_render_open_questions(questions)}</section>\n'
         f'<section id="score" aria-labelledby="score-h">{_render_score(data, scores, stamp, statuses)}</section>\n'
+        f'<section id="issues" aria-labelledby="issues-h">{_render_issue_strip(data, issues)}</section>\n'
         f'<section id="coverage" aria-labelledby="coverage-h">{_render_coverage(data, scores, issues, entries, coverage, inventory)}</section>\n'
         f"{shape_section}\n"
         f'<section id="findings" aria-labelledby="findings-h">{_render_findings(issues)}</section>\n'
@@ -4317,6 +4652,13 @@ section[id]{scroll-margin-top:56px}
 .plan-fix{margin:6px 0 0;font-size:14.5px;color:var(--ink-2)}
 .plan-item .small{margin:4px 0 0}
 .plan-meta{margin:8px 0 0;display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.fix-ai{margin-left:auto;margin-right:10px;font-family:var(--sans);font-size:12.5px;font-weight:600;padding:6px 12px;border-radius:var(--r-chip);background:var(--accent);color:#fff;text-decoration:none}
+.istrip{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin:10px 0 0}
+.itile{display:flex;flex-direction:column;gap:2px;padding:10px 12px;border:1px solid var(--line);border-radius:var(--r-card);background:var(--surface);text-decoration:none;color:var(--ink)}
+.itile b{font-family:var(--mono);font-size:20px;font-weight:500;font-variant-numeric:tabular-nums}
+.itile span{font-family:var(--sans);font-size:12.5px;color:var(--muted)}
+.itile.hit b{color:var(--critical)}
+.itile.zero b{color:var(--good)}
 .fix-prompt{margin:14px 0 0;border:1px solid var(--line);border-radius:var(--r-card);background:var(--surface);padding:12px 16px}
 .fix-prompt summary{font-family:var(--sans);font-weight:600;font-size:14.5px;cursor:pointer}
 .fix-prompt pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:10px 0}
@@ -4404,7 +4746,7 @@ footer.shell{margin-top:60px;padding-top:22px;padding-bottom:40px;border-top:1px
   .delta>div{border-bottom:1px solid var(--line)}
   .delta>div:nth-child(2n){border-right:0}
 }
-@media print{.theme-toggle,.filters,.copy-btn{display:none}}
+@media print{.theme-toggle,.filters,.copy-btn,.fix-ai{display:none}}
 """
 
 _REPORT_JS = """
@@ -4822,6 +5164,12 @@ def main():
         help="Page clicks to join to findings without API access: a Search Console Pages CSV export, "
              "gsc_insights.py --json or --save-rows output, or gsc_query.py --dimension page --json output",
     )
+    parser.add_argument(
+        "--fix-prompt",
+        metavar="PATH",
+        help="Write the \"Fix with AI\" brief to PATH (- for stdout): every finding an agent can fix now, then "
+             "the high-risk ones to draft for approval, as Markdown to paste into Claude Code, Cursor or Codex",
+    )
     parser.add_argument("--prepared-for", metavar="NAME", help="Shown in the report masthead")
     parser.add_argument("--prepared-by", metavar="NAME", help="Shown in the report masthead (default: the skill)")
     parser.add_argument("--accent", metavar="#RRGGBB", help="Accent colour for the report (white-label); default blue #0057B7")
@@ -4878,9 +5226,11 @@ def main():
         parser.error("--json - and --github-annotations both write to stdout; write the JSON to a file")
     if args.digest == "-" and (args.json == "-" or args.github_annotations):
         parser.error("--digest - shares stdout with --json - or --github-annotations; write one of them to a file")
+    if args.fix_prompt == "-" and (args.json == "-" or args.digest == "-" or args.github_annotations):
+        parser.error("--fix-prompt - shares stdout with another output; write one of them to a file")
     domain = urlparse(args.url).netloc.replace(".", "_")
     real_stdout = sys.stdout
-    if "-" in (args.json, args.digest):
+    if "-" in (args.json, args.digest, args.fix_prompt):
         sys.stdout = sys.stderr
 
     data = collect_data(
@@ -4903,6 +5253,18 @@ def main():
     summary = build_summary(data, scores)
     if previous_summary:
         apply_previous(summary, previous_summary)
+
+    if args.fix_prompt:
+        handoff = build_agent_handoff(data, _collect_issues(data), scores)
+        if args.fix_prompt == "-":
+            real_stdout.write(handoff)
+        else:
+            out_dir = os.path.dirname(args.fix_prompt)
+            if out_dir:
+                os.makedirs(out_dir, exist_ok=True)
+            with open(args.fix_prompt, "w", encoding="utf-8") as fh:
+                fh.write(handoff)
+            print(f"✅ Fix with AI brief saved to: {os.path.abspath(args.fix_prompt)}")
 
     formats = [] if args.fmt == "none" else ["html", "xlsx"] if args.fmt == "all" else [args.fmt]
 

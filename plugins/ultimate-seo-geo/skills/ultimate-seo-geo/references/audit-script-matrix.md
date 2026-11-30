@@ -17,6 +17,8 @@ Each major automated check has a **script** you can run alone (usually with `--j
 | AI citation rates from repeated runs (95% intervals; no API calls) | §3, §8 | `citation_sampling.py` | `python scripts/citation_sampling.py runs.csv --domain example.com --json` |
 | The site's own pages disagree: every stated number for one claim (connectors, customers, countries…), SOC 2 / HIPAA "certified", Type I vs II, ISO certified vs aligned, prices off the pricing page | §3 | `claim_values.py` | `python scripts/claim_values.py https://example.com --json` (`--urls` for unlinked pages, `--facts brand.json` for false claims and prices; blog and customer stories skipped) |
 | Wrong brand facts in recorded AI answers (year, HQ, founders, prices by segment, ratings, claims) | §3 | `citation_sampling.py` | `python scripts/citation_sampling.py runs.csv --facts references/brand-facts-example.json --json` (needs an `answer` column) |
+| Usable in AI answers: `nosnippet`, `max-snippet`, `data-nosnippet`, `noarchive` / `nocache` in robots meta tags and the `X-Robots-Tag` header | §3, §4 | `snippet_controls.py` | `python scripts/snippet_controls.py URL --json` (`--graph site_graph.json` reads every crawled page and says when a directive is site-wide) |
+| Readable by AI agents: buttons, links and form fields with no accessible name | §3 | `agent_readability.py` | `python scripts/agent_readability.py page.html --url URL --json` (`--graph site_graph.json` for every crawled page) |
 | Hidden instructions to AI systems (prompt injection, invisible Unicode) | §3, §4 | `hidden_instructions.py` | `python scripts/hidden_instructions.py URL --json` (a saved HTML file also works) |
 | Security headers | §4 | `security_headers.py` | `python scripts/security_headers.py URL --json` |
 | Open Graph / Twitter | §4 | `social_meta.py` | `python scripts/social_meta.py URL --json` |
@@ -31,7 +33,8 @@ Each major automated check has a **script** you can run alone (usually with `--j
 | Internal links / redirects | §9, §11 | `internal_links.py` | `python scripts/internal_links.py URL --depth 1 --json` |
 | Link opportunities: pages that name a target's topic but do not link to it (sentence + anchor) | §9 | `link_opportunities.py` | `python scripts/link_opportunities.py --graph site_graph.json --target https://example.com/pricing --terms "pricing" --json` (`--queries rows.json` for Search Console anchors, `--gsc-pages Pages.csv` to order by clicks) |
 | Anchor text per destination (in-content links only; vague anchors) | §9 | `internal_links.py` | `python scripts/internal_links.py URL --graph site_graph.json --json` (graph from `site_graph.py URL --out site_graph.json`) |
-| Core Web Vitals (PSI) | §4 | `pagespeed.py` | `python scripts/pagespeed.py URL --strategy mobile --json` |
+| Core Web Vitals (PSI), plus Lighthouse accessibility and best-practices from the same call (failing audits, audits measured / no data) | §4 | `pagespeed.py` | `python scripts/pagespeed.py URL --strategy mobile --json` (`--categories performance` for vitals only) |
+| Technologies: CMS, framework, analytics, tag manager, hosting, CDN (raw HTML and headers; no match is never a finding) | §4, §2 | `tech_detect.py` | `python scripts/tech_detect.py URL --json` |
 | Entity / Wikidata | §3 | `entity_checker.py` | `python scripts/entity_checker.py URL --json` |
 | Citability and structure (prose walls, paragraph length, headings, lead; article pages) | §3 | `citability_checker.py` | `python scripts/citability_checker.py --url URL --json` (or a saved HTML file) |
 | Link equity / graph / orphans (complete crawls only; otherwise `inconclusive`) | §9, §11 | `link_profile.py` | `python scripts/link_profile.py URL --json` |

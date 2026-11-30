@@ -108,9 +108,9 @@ def test_overall_is_the_share_weighted_mean_of_the_group_scores():
 def test_group_scores_in_the_summary():
     groups = summary(FULL)["group_scores"]
 
-    assert groups["performance"] == {"label": "Core Web Vitals", "score": None, "share": 0.0,
+    assert groups["performance"] == {"label": "Core Web Vitals", "score": None, "grade": None, "share": 0.0,
                                      "status": "Not measured", "checks": ["pagespeed"],
-                                     "unmeasured": ["pagespeed"]}
+                                     "measured_checks": 0, "unmeasured": ["pagespeed"]}
     assert groups["schema"]["score"] == 30 and groups["schema"]["status"] == "Gap"
     assert set(groups) == set(gr.CHECK_GROUPS)
     assert not any(k.startswith("_") for g in groups.values() for k in g)

@@ -1,5 +1,56 @@
 # Changelog
 
+## [1.27.0] - 2026-11-30
+
+The report now says whether a page can be quoted in AI answers, whether AI agents can operate it,
+where a problem lives when it is on every page, and what the site is built on. Minor per D-020:
+three new scripts, new `pagespeed.py` output and new summary keys. All five new checks are
+display-only, so the Health Score and its weights are unchanged.
+
+### Added
+- **Usable in AI answers (`snippet_controls.py`).** Reads the robots meta tags (`robots`,
+  `googlebot`, `bingbot`) and the `X-Robots-Tag` header for `nosnippet`, `max-snippet:0`, a
+  `max-snippet` under 50 characters, `noarchive`, `nocache` and `data-nosnippet`. A page can be
+  crawlable and indexed and still never be quoted; nothing read these directives before. With
+  `--graph` it reads every crawled page. `noindex` is listed but left to the on-page checks.
+- **Readable by AI agents (`agent_readability.py`).** Counts buttons, links and form fields with no
+  accessible name: controls a browsing agent or a screen reader cannot identify. Read from raw
+  HTML, so findings are Confidence: Likely. Elements hidden by attribute or by a common utility
+  class, and empty `rel="me"` verification links, are skipped.
+- **Lighthouse accessibility and best practices.** `pagespeed.py` asks for all three categories in
+  its one call and returns `accessibility` and `best_practices` blocks: score, failing audits with
+  element counts, and how many audits were measured or had no data. `performance_audits` lists
+  every performance diagnostic under 90 (legacy JavaScript, forced reflows, back/forward cache,
+  long tasks and the rest), and `lab_metrics` adds Total Blocking Time, Speed Index and Time to
+  Interactive. `--categories performance` keeps the old request. FID is still never read.
+- **Technologies (`tech_detect.py`).** CMS, framework, analytics, tag manager, hosting, CDN and web
+  server from the homepage's HTML and headers. The detected host or CDN is named in header fixes
+  (for example `vercel.json` `headers` on Vercel). No match is never a finding. A Universal
+  Analytics tag still on the page is a Low finding.
+- **Site-wide hints.** Each finding carries `reach` and `reach_hint`. `sitewide`: on at least 80%
+  of the pages the check read (3 or more) or in the header or footer, shown as "Probably in your
+  shared layout or server setup: fixing it once fixes every page". `whole_site`: the check reads
+  one site-wide setting (headers, robots.txt, sitemap, redirects). Scripts set it with `scope` or
+  `pages_affected` / `pages_checked`.
+- **Fix with AI.** `generate_report.py --fix-prompt PATH` writes one Markdown brief for a coding
+  agent: the Auto lane to fix, the Assisted lane to draft for approval, the rest for context. The
+  HTML masthead has a "Fix with AI" link to the Auto-lane prompt.
+- **Issues found strip.** One tile per check that ran, with its finding count, linked to the
+  check. Zero means the check looked and found nothing; a check that did not run is left out.
+  The summary carries the same numbers as `issue_counts`.
+- **Letter grade and measured counts per category.** The score bars show each category's grade
+  and "N of M checks measured" beside its share of the score; `group_scores` gains `grade` and
+  `measured_checks`.
+
+### Changed
+- `site_graph.py` pages record `robots_metas`, `x_robots_tag`, `data_nosnippet` and
+  `unnamed_controls`. Graphs written by earlier versions still load; the two new checks then read
+  the homepage only.
+
+### Not verified
+- The new `pagespeed.py` blocks were tested against a recorded response shape, not a live call:
+  the keyless PageSpeed quota was rate-limited during development.
+
 ## [1.26.1] - 2026-11-30
 
 The GitHub Action can now be listed on the GitHub Marketplace. Patch per D-020: metadata only; no

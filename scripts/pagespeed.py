@@ -4,10 +4,16 @@ Fetch Core Web Vitals and performance data from Google PageSpeed Insights API.
 
 Uses the free PSI API v5 (no API key required, rate-limited).
 
+One call reads three Lighthouse categories: performance (the score and Core
+Web Vitals), accessibility and best-practices. The last two come back as
+"accessibility" and "best_practices" blocks, each with the failing audits, how
+many audits were measured and how many had no data, and findings. Pass
+--categories performance to request performance only.
+
 Usage:
     python pagespeed.py https://example.com
     python pagespeed.py https://example.com --strategy mobile
-    python pagespeed.py https://example.com --json
+    python pagespeed.py https://example.com --categories performance --json
 """
 
 import argparse
@@ -33,6 +39,132 @@ CWV_THRESHOLDS = {
     "TTFB": {"good": 800, "poor": 1800, "unit": "ms", "label": "Time to First Byte"},
 }
 
+# Lighthouse lab metrics shown beside the Core Web Vitals. Lab-only: they have no
+# field equivalent, and FID is never read (INP replaced it in March 2024).
+LAB_EXTRA_METRICS = {
+    "total-blocking-time": ("TBT", "Total Blocking Time", "ms"),
+    "speed-index": ("SI", "Speed Index", "ms"),
+    "interactive": ("TTI", "Time to Interactive", "ms"),
+}
+
+# Lighthouse categories read in one call, and their key in this script's output.
+CATEGORIES = ("performance", "accessibility", "best-practices")
+CATEGORY_KEYS = {"performance": "performance_audits", "accessibility": "accessibility",
+                 "best-practices": "best_practices"}
+# How Lighthouse marks an audit that produced no result for this page.
+_NO_DATA_MODES = ("notApplicable", "error")
+_SKIPPED_MODES = ("manual", "informative")
+# Accessibility audits that name a control: what AI agents and screen readers read.
+NAME_AUDITS = {"button-name", "link-name", "input-button-name", "label", "select-name",
+               "aria-command-name", "aria-input-field-name", "aria-toggle-field-name",
+               "aria-meter-name", "aria-progressbar-name", "aria-tooltip-name", "image-alt",
+               "input-image-alt", "svg-img-alt", "object-alt", "frame-title"}
+# Best-practices audits about the visitor's trust and the page's health.
+BEST_PRACTICE_SEVERITY = {"is-on-https": "high", "geolocation-on-start": "medium",
+                          "notification-on-start": "medium", "deprecations": "low",
+                          "errors-in-console": "low", "inspector-issues": "low",
+                          "image-aspect-ratio": "low", "image-size-responsive": "low",
+                          "valid-source-maps": "info", "csp-xss": "info", "third-party-cookies": "low",
+                          "paste-preventing-inputs": "medium", "doctype": "medium", "charset": "medium"}
+
+
+def summarize_category(lighthouse: dict, category: str) -> dict:
+    """{score, total, measured, no_data, passed, failing: [...]} for one Lighthouse category.
+
+    total counts the category's scored audits (manual and informative ones are
+    left out); measured is total minus the audits with no data (not applicable
+    to the page, or errored). failing lists audits scoring under 0.9, with how
+    many elements each flagged, worst first, and for accessibility the
+    category weight Lighthouse gives the audit.
+    """
+    cat = (lighthouse.get("categories") or {}).get(category) or {}
+    audits = lighthouse.get("audits") or {}
+    out = {"score": None, "total": 0, "measured": 0, "no_data": 0, "passed": 0, "failing": []}
+    if not cat:
+        return out
+    if cat.get("score") is not None:
+        out["score"] = int(round(cat["score"] * 100))
+    for ref in cat.get("auditRefs") or []:
+        audit_id = ref.get("id")
+        audit = audits.get(audit_id) or {}
+        mode = audit.get("scoreDisplayMode")
+        if not audit or mode in _SKIPPED_MODES:
+            continue
+        if category == "performance" and ref.get("group") == "metrics":
+            continue  # the metrics are read separately
+        out["total"] += 1
+        score = audit.get("score")
+        if mode in _NO_DATA_MODES or score is None:
+            out["no_data"] += 1
+            continue
+        out["measured"] += 1
+        if score >= 0.9:
+            out["passed"] += 1
+            continue
+        items = (audit.get("details") or {}).get("items")
+        out["failing"].append({
+            "id": audit_id,
+            "title": audit.get("title", audit_id),
+            "score": int(round(score * 100)),
+            "display": audit.get("displayValue", ""),
+            "items": len(items) if isinstance(items, list) else None,
+            "weight": ref.get("weight", 0),
+            "description": (audit.get("description") or "")[:240],
+        })
+    out["failing"].sort(key=lambda a: (-(a["weight"] or 0), a["score"]))
+    return out
+
+
+def _accessibility_issues(summary: dict, url: str) -> list:
+    issues = []
+    for audit in summary["failing"]:
+        names = audit["id"] in NAME_AUDITS
+        count = f" ({audit['items']} element{'s' if audit['items'] != 1 else ''})" if audit.get("items") else ""
+        issues.append({
+            "code": f"accessibility.{audit['id']}",
+            "severity": "medium" if (audit.get("weight") or 0) >= 7 else "low",
+            "finding": f"Accessibility: {audit['title']}{count}",
+            "evidence": f"Lighthouse audit {audit['id']} scored {audit['score']}/100 on {url}" + (
+                f"; {audit['display']}" if audit.get("display") else "") + ".",
+            "impact": ("Screen readers and browsing AI agents cannot identify these elements, so people and agents "
+                       "cannot use them." if names else
+                       "People using assistive technology, keyboards or zoom cannot use this part of the page; "
+                       "WCAG failures are also a legal exposure in many markets."),
+            "fix": f"Fix the elements Lighthouse lists under {audit['id']} (PageSpeed Insights > Accessibility).",
+            "confidence": "Confirmed",
+            "falsifiability": f"Wrong if Lighthouse's {audit['id']} audit passes on a re-run of the same page.",
+            "leading_indicator": "Lighthouse accessibility score on the next run.",
+            "lane": "Auto",
+            "url": url,
+            "tags": ["accessibility"] + (["ai-agents"] if names else []),
+        })
+    return issues
+
+
+def _best_practice_issues(summary: dict, url: str) -> list:
+    issues = []
+    for audit in summary["failing"]:
+        severity = BEST_PRACTICE_SEVERITY.get(audit["id"], "low")
+        count = f" ({audit['items']} item{'s' if audit['items'] != 1 else ''})" if audit.get("items") else ""
+        issues.append({
+            "code": f"best_practices.{audit['id']}",
+            "severity": severity,
+            "finding": f"Best practices: {audit['title']}{count}",
+            "evidence": f"Lighthouse audit {audit['id']} scored {audit['score']}/100 on {url}" + (
+                f"; {audit['display']}" if audit.get("display") else "") + ".",
+            "impact": "Browser warnings, deprecated APIs and permission prompts on load cost visitor trust and can "
+                      "break the page in future browser releases.",
+            "fix": f"Fix what Lighthouse lists under {audit['id']} (PageSpeed Insights > Best practices).",
+            "confidence": "Confirmed",
+            "falsifiability": f"Wrong if Lighthouse's {audit['id']} audit passes on a re-run of the same page.",
+            "leading_indicator": "Lighthouse best-practices score on the next run.",
+            "lane": "Assisted",
+            "url": url,
+            "tags": ["best-practices"],
+        })
+    return issues
+
+
 # Mapping from PSI API field names to our labels
 PSI_METRIC_MAP = {
     "LARGEST_CONTENTFUL_PAINT_MS": "LCP",
@@ -43,7 +175,7 @@ PSI_METRIC_MAP = {
 }
 
 
-def get_pagespeed(url: str, strategy: str = "mobile", api_key: str = None) -> dict:
+def get_pagespeed(url: str, strategy: str = "mobile", api_key: str = None, categories=CATEGORIES) -> dict:
     """
     Fetch PageSpeed Insights data for a URL.
 
@@ -66,10 +198,13 @@ def get_pagespeed(url: str, strategy: str = "mobile", api_key: str = None) -> di
         "error": None,
     }
 
+    categories = [c for c in CATEGORIES if c in (categories or ())] or ["performance"]
+    if "performance" not in categories:
+        categories.insert(0, "performance")
     params = {
         "url": url,
         "strategy": strategy,
-        "category": "performance",
+        "category": categories,
     }
     if api_key:
         params["key"] = api_key
@@ -116,6 +251,11 @@ def get_pagespeed(url: str, strategy: str = "mobile", api_key: str = None) -> di
             result["error"] = "All retries exhausted without a successful response."
         return result
 
+    return parse_response(data, result, categories)
+
+
+def parse_response(data: dict, result: dict, requested=CATEGORIES) -> dict:
+    """Fill result from one PSI v5 response (split out so tests can drive it offline)."""
     # Extract performance score
     lighthouse = data.get("lighthouseResult", {})
     categories = lighthouse.get("categories", {})
@@ -208,6 +348,32 @@ def get_pagespeed(url: str, strategy: str = "mobile", api_key: str = None) -> di
 
     result["opportunities"].sort(key=lambda x: x["savings_ms"], reverse=True)
 
+    # Lab-only metrics beside the vitals (never FID).
+    result["lab_metrics"] = {}
+    for audit_id, (label, name, unit) in LAB_EXTRA_METRICS.items():
+        audit = audits.get(audit_id) or {}
+        if audit.get("numericValue") is not None:
+            result["lab_metrics"][label] = {"value": round(audit["numericValue"]), "unit": unit, "label": name,
+                                            "score": int(round((audit.get("score") or 0) * 100)),
+                                            "source": "lab"}
+
+    # Every scored audit of each category: measured, no data, failing.
+    url = result.get("url") or ""
+    result["performance_audits"] = summarize_category(lighthouse, "performance")
+    result["category_scores"] = {"performance": result["performance_score"]}
+    if "accessibility" in requested:
+        a11y = summarize_category(lighthouse, "accessibility")
+        a11y["issues"] = _accessibility_issues(a11y, url) if a11y["score"] is not None else []
+        a11y["measured_category"] = a11y["score"] is not None
+        result["accessibility"] = a11y
+        result["category_scores"]["accessibility"] = a11y["score"]
+    if "best-practices" in requested:
+        bp = summarize_category(lighthouse, "best-practices")
+        bp["issues"] = _best_practice_issues(bp, url) if bp["score"] is not None else []
+        bp["measured_category"] = bp["score"] is not None
+        result["best_practices"] = bp
+        result["category_scores"]["best-practices"] = bp["score"]
+
     # Extract key diagnostics
     diagnostic_ids = [
         "dom-size", "total-byte-weight", "render-blocking-resources",
@@ -232,9 +398,15 @@ def main():
                         choices=["mobile", "desktop"], help="Analysis strategy")
     parser.add_argument("--json", "-j", action="store_true", help="Output as JSON")
     parser.add_argument("--api-key", help="Google API key for higher rate limits")
+    parser.add_argument("--categories", default=",".join(CATEGORIES),
+                        help="Comma-separated Lighthouse categories (default: performance,accessibility,best-practices)")
 
     args = parser.parse_args()
-    result = get_pagespeed(args.url, strategy=args.strategy, api_key=args.api_key)
+    wanted = [c.strip() for c in args.categories.split(",") if c.strip()]
+    unknown = [c for c in wanted if c not in CATEGORIES]
+    if unknown:
+        parser.error(f"unknown categories: {', '.join(unknown)} (choose from {', '.join(CATEGORIES)})")
+    result = get_pagespeed(args.url, strategy=args.strategy, api_key=args.api_key, categories=wanted)
 
     if args.json:
         print(json.dumps(result, indent=2))
@@ -302,6 +474,15 @@ def main():
         print(f"\nDiagnostics:")
         for diag in result["diagnostics"]:
             print(f"  ⚠️ {diag['title']}: {diag['display']}")
+
+    for key, title in (("accessibility", "Accessibility"), ("best_practices", "Best practices")):
+        block = result.get(key)
+        if not block or block.get("score") is None:
+            continue
+        print(f"\n{title}: {block['score']}/100 ({block['measured']} of {block['total']} audits measured, "
+              f"{block['no_data']} no data)")
+        for audit in block["failing"][:10]:
+            print(f"  ⚠️ {audit['title']}" + (f" ({audit['items']})" if audit.get("items") else ""))
 
 
 if __name__ == "__main__":

@@ -26,6 +26,10 @@ echo "=== internal_links ===" && $PY scripts/internal_links.py "$URL" --depth 1 
 ..."
 echo "=== pagespeed (may fail without API / network) ===" && $PY scripts/pagespeed.py "$URL" --strategy mobile --json | head -c 2000 && echo "
 ..." || true
+echo "=== snippet_controls ===" && $PY scripts/snippet_controls.py "$URL" --json | head -c 1500 && echo "
+..."
+echo "=== tech_detect ===" && $PY scripts/tech_detect.py "$URL" --json | head -c 1500 && echo "
+..."
 echo "=== entity_checker ===" && $PY scripts/entity_checker.py "$URL" --json | head -c 2000 && echo "
 ..."
 echo "=== link_profile ===" && $PY scripts/link_profile.py "$URL" --max-pages 10 --json | head -c 2500 && echo "
