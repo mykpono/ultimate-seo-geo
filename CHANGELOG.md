@@ -2702,12 +2702,11 @@ contradictions are resolved and a parity test added so they cannot silently retu
 
 ### Added
 
-- **Evaluator-Optimizer self-review pass (§19)** — Mandatory 7-criterion internal evaluation table Claude runs after generating any Mode 1 audit output, before delivering it: checks Evidence presence on Critical/High findings, no fabricated metrics, Health Score justification, structured format, no duplicates, scope label, and actionable fix directives. Adapted from Anthropic's Evaluator-Optimizer pattern (`claude-cookbooks/patterns/agents`).
+- **Evaluator-Optimizer self-review pass (§19)** — Mandatory 7-criterion internal evaluation table Claude runs after generating any Mode 1 audit output, before delivering it: checks Evidence presence on Critical/High findings, no fabricated metrics, Health Score justification, structured format, no duplicates, scope label, and actionable fix directives.
 - **Progressive Disclosure hard rule (§0)** — Explicit "load at most 3 reference files per response" rule with reasoning, linked to Anthropic's Skills progressive disclosure architecture. Prevents unnecessary context bloat on single-topic requests.
 - **Orchestrator-Workers pattern (§21)** — Formal ASCII diagram showing how to delegate independent scripts as worker nodes and synthesize in the main thread. Includes hard constraint: never run `generate_report.py` + individual scripts for the same URL simultaneously.
 - **Context compaction guidance (§21)** — Step-by-step instructions for managing long audit sessions when context fills: compact findings to one-line format, checkpoint score, continue, merge at end. Adapted from Anthropic's session memory compaction pattern.
-- **Citation demonstration pattern (§3 GEO)** — "Before/After" citation rewrite block added to GEO section. Audits now produce a concrete example of what an AI-quotable passage from the user's content would look like, not just a score. Adapted from Anthropic's Citations cookbook.
-- **Attribution row** for `anthropics/claude-cookbooks` added to §21 Attribution table.
+- **Citation demonstration pattern (§3 GEO)** — "Before/After" citation rewrite block added to GEO section. Audits now produce a concrete example of what an AI-quotable passage from the user's content would look like, not just a score.
 
 ## [1.5.5] - 2026-03-27
 
@@ -2809,7 +2808,6 @@ contradictions are resolved and a parity test added so they cannot silently retu
 
 - Remove `"skills"`, `"license"`, `"homepage"`, and `"repository"` fields from `plugin.json` that blocked skill discovery in Claude.ai web app and Claude Code.
 - Add `version` field to `SKILL.md` YAML frontmatter for Claude Code skill detection.
-- Fix Attribution table rendering in Claude.ai web app (plain-text URLs instead of object references).
 
 ## [1.4.0] - 2026-03-26
 
@@ -2849,7 +2847,7 @@ contradictions are resolved and a parity test added so they cannot silently retu
 
 ### Changed
 
-- **SKILL.md** — Flat YAML frontmatter (`name`, `license`, `version`, `updated`, `description` only). Author, links, and upstream credits moved to readable markdown tables so previews no longer nest YAML as awkward “tables in cells.”
+- **SKILL.md** — Flat YAML frontmatter (`name`, `license`, `version`, `updated`, `description` only). Author and links moved to readable markdown tables so previews no longer nest YAML as awkward “tables in cells.”
 - **check-plugin-sync.py** — Reads top-level `version:` in skill frontmatter (still accepts legacy indented `version` under `metadata:`).
 - **README** — Clearer update instructions (cache git-pull one-liner, full reinstall commands); added Cursor IDE and Claude Desktop install methods; replaced `.skill` file reference; added Troubleshooting table covering known cache/skill-loading bugs.
 
@@ -2914,7 +2912,6 @@ contradictions are resolved and a parity test added so they cannot silently retu
 ### Added
 
 - Reference library expanded: `core-eeat-framework.md`, `cite-domain-rating.md`, `entity-optimization.md` (CORE-EEAT, CITE domain authority, entity / Knowledge Graph signals).
-- Credits updated for CORE-EEAT benchmark, CITE Domain Rating, Entity Optimizer, and AI SEO / GEO content optimizer sources.
 - Skill routing extended for CORE-EEAT / CITE scoring, entity optimization, and related triggers.
 
 ### Changed
