@@ -440,6 +440,55 @@ def analyze_structure(files: list[dict], entries: list[dict], site_host: str, is
     return result, issues
 
 
+# A section's gap is a finding when at least this many crawled, indexable pages of it are
+# unlisted and they are at least this share of what was crawled there.
+SECTION_GAP_MIN_PAGES = 5
+SECTION_GAP_MIN_SHARE = 0.3
+
+
+def section_of(url: str) -> str:
+    """The first path segment as "/name/", or "/" for the root and top-level pages."""
+    segs = [x for x in urlparse(url).path.split("/") if x]
+    return f"/{segs[0]}/" if len(segs) > 1 else "/"
+
+
+def sections_gap(sitemap_urls: list, crawled_listable: list, crawled_not_listed: list, listed_problems: list,
+                 unreached: list, crawl_complete: bool) -> list:
+    """Per site section: what the sitemap lists, what the crawl found, and the gap between them.
+
+    "crawled" counts pages the crawl found that could be listed (200, indexable,
+    self-canonical); "unlisted" is the part of them the sitemap misses. A partial
+    crawl still proves an unlisted page exists, so that count stands; what the
+    sitemap lists that no link reaches is only counted after a complete crawl.
+    """
+    rows = {}
+
+    def row(url):
+        return rows.setdefault(section_of(url), {"section": section_of(url), "sitemap": 0, "crawled": 0,
+                                                 "unlisted": 0, "listed_problems": 0, "unreached": 0,
+                                                 "unlisted_examples": []})
+    for u in sitemap_urls:
+        row(u)["sitemap"] += 1
+    for u in crawled_listable:
+        row(u)["crawled"] += 1
+    for u in sorted(crawled_not_listed):
+        r = row(u)
+        r["unlisted"] += 1
+        if len(r["unlisted_examples"]) < 5:
+            r["unlisted_examples"].append(u)
+    for u in listed_problems:
+        row(u)["listed_problems"] += 1
+    if crawl_complete:
+        for u in unreached:
+            row(u)["unreached"] += 1
+    out = []
+    for r in rows.values():
+        r["unlisted_share"] = round(r["unlisted"] / r["crawled"], 2) if r["crawled"] else 0.0
+        out.append(r)
+    out.sort(key=lambda r: (-r["unlisted"], -r["listed_problems"], r["section"]))
+    return out
+
+
 def reconcile_with_graph(entries: list[dict], graph: dict) -> tuple[dict, list[dict]]:
     """Sitemap vs crawl: what is crawled but unlisted, and what is listed but
     non-200, redirected, noindex, canonicalised elsewhere, or (only after a
@@ -451,13 +500,18 @@ def reconcile_with_graph(entries: list[dict], graph: dict) -> tuple[dict, list[d
     failed = {site_graph.page_key(f["url"]): f for f in crawl.get("failed", [])}
 
     crawled_not_listed, redirected, noindex, canonical_elsewhere, non_200, unreached = [], [], [], [], [], []
+    listable = []
     for key, page in pages.items():
         listed = key in sm_keys
         robots = (page.get("robots_meta") or "").lower()
         canon = page.get("canonical")
         canon_key = site_graph.page_key(canon) if canon else None
+        can_list = (page.get("status") == 200 and not page.get("redirected") and "noindex" not in robots
+                    and (canon_key is None or canon_key == key))
+        if can_list:
+            listable.append(page["url"])
         if not listed:
-            if page.get("status") == 200 and not page.get("redirected") and "noindex" not in robots and (canon_key is None or canon_key == key):
+            if can_list:
                 crawled_not_listed.append(page["url"])
             continue
         if page.get("redirected"):
@@ -485,7 +539,30 @@ def reconcile_with_graph(entries: list[dict], graph: dict) -> tuple[dict, list[d
         "sitemap_unreached_by_crawl": {"count": len(unreached), "examples": sorted(unreached)[:10], "status": "complete" if crawl.get("complete") else "inconclusive"},
         "not_crawled": sum(1 for k in sm_keys if k not in pages),
     }
+    problem_urls = ([r["url"] for r in redirected] + noindex + [c["url"] for c in canonical_elsewhere]
+                    + [n["url"] for n in non_200])
+    sections = sections_gap(list(sm_keys.values()), listable, crawled_not_listed, problem_urls, unreached,
+                            bool(crawl.get("complete")))
+    result["sections"] = sections[:40]
     issues: list[dict] = []
+    gaps = [s for s in sections if s["section"] != "/" and s["unlisted"] >= SECTION_GAP_MIN_PAGES
+            and s["unlisted_share"] >= SECTION_GAP_MIN_SHARE]
+    for s in gaps[:5]:
+        missing_whole = s["sitemap"] == 0
+        issues.append({
+            "severity": "warning",
+            "type": "sitemap-section-gap",
+            "finding": (f"The {s['section']} section is missing from the sitemap: {s['unlisted']} crawled, indexable page(s) "
+                        f"and none listed" if missing_whole else
+                        f"{s['unlisted']} of {s['crawled']} crawled, indexable pages in {s['section']} are not in the sitemap "
+                        f"({round(100 * s['unlisted_share'])}%; it lists {s['sitemap']} there)"),
+            "fix": (f"Add a sitemap (or index child) for {s['section']}; its generator is probably missing or filtered"
+                    if missing_whole else
+                    f"Find why the {s['section']} generator skips these pages (a template, a status filter, pagination) "
+                    "and list them; a section-wide gap is one bug, not many."),
+            "urls": s["unlisted_examples"],
+            "label": s["section"],
+        })
     if crawled_not_listed:
         issues.append({"severity": "warning", "finding": f"{len(crawled_not_listed)} crawled, indexable page(s) are not in the sitemap (e.g. {', '.join(sorted(crawled_not_listed)[:3])}).",
                        "fix": "Add them, or confirm they are meant to be unlisted; Search Console reports 'Indexed, not submitted in sitemap' for these."})

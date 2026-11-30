@@ -31,8 +31,16 @@ Usage:
 
 import argparse
 import json
+import os
 import re
 import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from report_data_lint import _internal_absence  # noqa: E402  (one rule for both lints)
+
+# Evidence that comes from inside the company: an internal claim is then sourced, not guessed.
+INTERNAL_SOURCE = re.compile(r"\b(?:interview|told us|confirmed by|per the|according to|internal|CRM export|"
+                             r"stakeholder|the (?:team|client) (?:said|confirmed|shared)|shared (?:by|with us))\b", re.I)
 
 # Mirrors generate_report.py (SEVERITY_SCALE, CONFIDENCE_LABELS, CHECK_GROUPS,
 # MIN_MEASURED_FOR_GATE). Kept here so the linter runs without the report
@@ -360,6 +368,11 @@ class Linter:
             missing = [name for name in required if not fields.get(name)]
             if missing:
                 self.error("finding-field", n, f'"{label}": missing {", ".join(missing)}.')
+            absence = _internal_absence(fields.get("Finding", ""))
+            if absence and not INTERNAL_SOURCE.search(fields.get("Evidence", "")):
+                self.warn("internal-absence", n, f'"{label}": "{absence}" is a claim about the company\'s internals '
+                                                 "that a site audit cannot see; ask it as a question, or name the "
+                                                 "internal source in Evidence.")
             section = f["section"] or ""
             expected = next((sev for key, sev in SEVERITY_SECTIONS.items() if key.lower() in section.lower()), None)
             if expected and severity in SEVERITY_SCALE and severity != expected:
