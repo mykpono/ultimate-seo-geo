@@ -409,6 +409,11 @@ def link_region(a_tag) -> str:
     return link_region_and_container(a_tag)[0]
 
 
+# The robots meta names crawlers read: robots for every crawler, then the ones
+# Google and Bing read for their own crawlers.
+ROBOTS_META_NAMES_RE = re.compile(r"^(robots|googlebot|googlebot-news|bingbot)$", re.I)
+
+
 def _squash(text: str | None) -> str:
     return re.sub(r"\s+", " ", text or "").strip()
 
@@ -451,6 +456,120 @@ def accessible_name(a_tag) -> str:
             parts.append(_squash(el.get("aria-label")) or (_squash(title.get_text(" ", strip=True)) if title else ""))
     label = _squash(" ".join(p for p in parts if p))
     return label or _squash(a_tag.get("title"))
+
+
+# Controls a person, a screen reader or an AI agent operates. Each needs a name,
+# or none of them can tell what it does.
+_FIELD_INPUT_TYPES = {"", "text", "email", "search", "tel", "url", "number", "password", "date",
+                      "datetime-local", "month", "week", "time", "color", "range", "file", "checkbox", "radio"}
+_BUTTON_INPUT_TYPES = {"button", "submit", "reset", "image"}
+# Browsers give these input buttons a name of their own when value is empty.
+_DEFAULT_BUTTON_NAMES = {"submit": "Submit", "reset": "Reset"}
+
+
+# Utility class names that hide an element in the common CSS frameworks. The
+# stylesheet is not read, so these stand in for it: a link hidden this way
+# (<a class="hidden" rel="me">, a live site, 2026-11-30) is not an unnamed control.
+_HIDING_CLASSES = {"hidden", "d-none", "is-hidden", "invisible", "u-hidden", "hide", "display-none"}
+
+
+def _hidden(el) -> bool:
+    """True when el, or an ancestor, is hidden from people and from the accessibility tree."""
+    node = el
+    while node is not None and getattr(node, "name", None):
+        if node.name in ("template", "noscript", "head"):
+            return True
+        if node.has_attr("hidden") or str(node.get("aria-hidden", "")).strip().lower() == "true":
+            return True
+        classes = node.get("class") or []
+        classes = classes.split() if isinstance(classes, str) else classes
+        if _HIDING_CLASSES.intersection(c.lower() for c in classes):
+            return True
+        style = re.sub(r"\s+", "", str(node.get("style") or "")).lower()
+        if "display:none" in style or "visibility:hidden" in style:
+            return True
+        node = node.parent
+    return False
+
+
+def unnamed_controls(soup) -> list[dict]:
+    """Buttons, links and form fields with no accessible name, in document order.
+
+    Each item is {"kind": "button" | "link" | "field", "tag", "excerpt"}. The
+    name rules follow accessible_name() for buttons and links (aria-label,
+    aria-labelledby, text, image alt, SVG title, title), plus value for input
+    buttons and alt for image inputs. A field is named by aria-label,
+    aria-labelledby, a <label for>, a wrapping <label>, title or placeholder.
+    Hidden elements (hidden, aria-hidden, display:none, type=hidden) are skipped.
+    """
+    label_for = {}
+    for label in soup.find_all("label"):
+        target = (label.get("for") or "").strip()
+        if target:
+            label_for[target] = label_for.get(target, "") + " " + _squash(label.get_text(" ", strip=True))
+
+    def field_name(el) -> str:
+        name = _squash(el.get("aria-label"))
+        if not name and el.get("aria-labelledby"):
+            ids = el.get("aria-labelledby")
+            ids = ids.split() if isinstance(ids, str) else list(ids)
+            refs = [soup.find(id=i) for i in ids]
+            name = _squash(" ".join(_squash(r.get_text(" ", strip=True)) for r in refs if r is not None))
+        if not name and el.get("id"):
+            name = _squash(label_for.get(el["id"], ""))
+        if not name:
+            wrapper = el.find_parent("label")
+            name = _squash(wrapper.get_text(" ", strip=True)) if wrapper else ""
+        return name or _squash(el.get("title")) or _squash(el.get("placeholder"))
+
+    def content_name(el) -> str:
+        """accessible_name(), then any name a descendant carries (an <img aria-label>, a titled icon)."""
+        name = accessible_name(el)
+        if name:
+            return name
+        for child in el.find_all(True):
+            if str(child.get("aria-hidden", "")).strip().lower() == "true":
+                continue
+            name = _squash(child.get("aria-label")) or _squash(child.get("title"))
+            if name:
+                return name
+        return ""
+
+    found = []
+    for el in soup.find_all(["a", "button", "input", "select", "textarea"]):
+        if _hidden(el):
+            continue
+        role = str(el.get("role") or "").strip().lower()
+        if el.name == "a":
+            if not el.has_attr("href"):
+                continue
+            rel = el.get("rel") or []
+            rel = rel.split() if isinstance(rel, str) else rel
+            if "me" in [r.lower() for r in rel] and not el.find(True):
+                continue  # an empty rel="me" link is identity verification, not a control
+            kind, name = "link", content_name(el)
+        elif el.name == "button":
+            kind, name = "button", content_name(el)
+        elif el.name == "input":
+            itype = str(el.get("type") or "").strip().lower()
+            if itype == "hidden":
+                continue
+            if itype in _BUTTON_INPUT_TYPES:
+                kind = "button"
+                name = (_squash(el.get("aria-label")) or _squash(el.get("value"))
+                        or (_squash(el.get("alt")) if itype == "image" else "")
+                        or _squash(el.get("title")) or _DEFAULT_BUTTON_NAMES.get(itype, ""))
+            elif itype in _FIELD_INPUT_TYPES:
+                kind, name = "field", field_name(el)
+            else:
+                continue
+        else:
+            kind, name = "field", field_name(el)
+        if role in ("button", "link") and kind != "field":
+            kind = role
+        if not name:
+            found.append({"kind": kind, "tag": el.name, "excerpt": _squash(str(el))[:160]})
+    return found
 
 
 def _jsonld_blocks(soup) -> list:
@@ -560,6 +679,12 @@ def extract_page(html: str, url: str, site_host: str, base_url: str | None = Non
     h1_tag = soup.find("h1")
     canonical_tag = soup.find("link", rel=lambda v: v and "canonical" in [x.lower() for x in (v if isinstance(v, list) else [v])])
     robots_tag = soup.find("meta", attrs={"name": re.compile(r"^robots$", re.I)})
+    # Every robots meta a crawler reads: robots for all, then per-crawler names.
+    robots_metas = {}
+    for tag in soup.find_all("meta", attrs={"name": ROBOTS_META_NAMES_RE}):
+        name = str(tag.get("name") or "").strip().lower()
+        content = (tag.get("content") or "").strip().lower()
+        robots_metas[name] = f"{robots_metas[name]}, {content}" if name in robots_metas else content
     html_tag = soup.find("html")
 
     out_links = []
@@ -612,7 +737,17 @@ def extract_page(html: str, url: str, site_host: str, base_url: str | None = Non
         "internal_out": sum(1 for l in out_links if l["internal"]),
         "external_out": sum(1 for l in out_links if not l["internal"]),
         "region_counts": region_counts,
+        "robots_metas": robots_metas,
+        "data_nosnippet": len(soup.find_all(attrs={"data-nosnippet": True})),
+        "unnamed_controls": _count_kinds(unnamed_controls(soup)),
     }
+
+
+def _count_kinds(items: list) -> dict:
+    counts = {"button": 0, "link": 0, "field": 0}
+    for item in items:
+        counts[item["kind"]] = counts.get(item["kind"], 0) + 1
+    return counts
 
 
 # ---------------------------------------------------------------------------
@@ -672,6 +807,7 @@ def crawl(site_url: str, max_pages: int = 100, max_depth: int = 3, timeout: int 
             page["depth"] = depth
             page["content_type"] = res["headers"].get("content-type")
             page["last_modified_header"] = res["headers"].get("last-modified")
+            page["x_robots_tag"] = res["headers"].get("x-robots-tag")
             pages[key] = page
             for link in page["out_links"]:
                 if not link["internal"] or not is_page_url(link["href"]):

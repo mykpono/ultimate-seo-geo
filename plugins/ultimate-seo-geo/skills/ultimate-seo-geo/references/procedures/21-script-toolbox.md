@@ -86,6 +86,10 @@ Runs the bundled analysis pipeline (see §2): URL-based scripts, homepage HTML f
 
 **Search Console:** `python scripts/generate_report.py https://example.com --gsc-property sc-domain:example.com` runs `gsc_insights.py` as the display-only *Search performance* check (striking distance, low CTR, cannibalisation, decay; never weighted) and joins page clicks to every finding. Without API access, `--gsc-pages Pages.csv` joins the Pages export of the Performance report (or `gsc_query.py --dimension page --json` output); it wins over the property's own totals when both are given. A finding that names URLs of the audited site is charged their clicks; one from a check that audits only the report's page is charged that page; one from a site-level check (robots.txt, headers, sitemaps) is marked site-wide with no figure; anything else, and every data gap, gets none. The score and the findings do not change; inside each severity the action plan puts site-wide findings first, then the most clicks.
 
+**Fix with AI:** `--fix-prompt fix.md` (or `-`) writes one Markdown brief for a coding agent: the Auto lane to fix and re-check, the Assisted lane to draft for approval, the rest for context. The HTML masthead links to the same Auto-lane prompt.
+
+**Shown, not scored (1.27.0):** five display-only checks run in the same pass and never move the Health Score: *Usable in AI answers* (`snippet_controls.py`), *Readable by AI agents* (`agent_readability.py`), *Accessibility* and *Best practices* (Lighthouse categories from the `pagespeed.py` call; unmeasured when PageSpeed fails) and *Technologies* (`tech_detect.py`; its host or CDN is named in header fixes, e.g. `vercel.json`). The report also shows a letter grade and "N of M checks measured" per category, and an *Issues found* strip: findings per check that ran, zeros included.
+
 **White-label:** `--prepared-for "Client"`, `--prepared-by "Agency"` fill the masthead; `--accent "#B83F00"` sets the accent colour. Nothing else in the design changes per brand.
 
 **Excel:** `python scripts/generate_report.py https://example.com --format xlsx --output report.xlsx` (requires `openpyxl`).
@@ -114,14 +118,15 @@ python scripts/generate_report.py https://staging.example.com --format none --js
   - `severity_scale`: `["critical", "high", "medium", "low", "info"]`, strongest first
   - `groups`: the nine report categories of § 2 (`content`, `technical`, `on_page`, `links`, `schema`, `performance`, `geo`, `images`, `local`)
   - `categories`: per check, `label`, `group`, `score` (`null` when unmeasured or not applicable), `weight` and `status`
-  - `group_scores`: per report category, `score` (weighted mean of its measured checks, `null` if none), `share` (percent of the measured weight, so `overall` is the share-weighted mean of the group scores, to within a point of rounding), `status` (Strong / Needs work / Gap / Not measured / Not applicable), `checks` and `unmeasured`. This is the category table of the § 2 audit template
+  - `group_scores`: per report category, `score` (weighted mean of its measured checks, `null` if none), `share` (percent of the measured weight, so `overall` is the share-weighted mean of the group scores, to within a point of rounding), `status` (Strong / Needs work / Gap / Not measured / Not applicable), `grade` (the letter for `score`, `null` if none), `checks`, `measured_checks` and `unmeasured`. This is the category table of the § 2 audit template
   - `counts`: findings per severity on the full scale
+  - `issue_counts`: findings that name work, per check that ran (0 = looked, found nothing; a check that did not run or does not apply is absent)
   - `findings`, strongest first. Each has the same fields the § 2 Finding Format uses, so agent-written findings can share the shape:
 
     | Field | Meaning |
     |---|---|
     | `id` | `F01`, `F02`, … in severity order; matches the HTML report |
-    | `severity` | On `severity_scale`. A script's older `warning` is read as `medium`. A display-only check (`page_types`, `navigation`, `architecture`, `search_performance`) is capped at `medium`, so an unweighted check never reaches the `critical` level a CI gate acts on |
+    | `severity` | On `severity_scale`. A script's older `warning` is read as `medium`. A display-only check (`page_types`, `navigation`, `architecture`, `search_performance`, `ai_snippets`, `agent_readability`, `accessibility`, `best_practices`, `technologies`) is capped at `medium`, so an unweighted check never reaches the `critical` level a CI gate acts on |
     | `severity_capped_from` | The script's own severity when that cap lowered it (`critical` or `high`), else `null` |
     | `level` | `critical` / `warning` / `info`: the bucket `--fail-on`, annotations and the HTML use. `high` → `critical`, `medium` → `warning`, `low` → `info` |
     | `section`, `group` | The check that raised it, and its report category |
@@ -136,6 +141,7 @@ python scripts/generate_report.py https://staging.example.com --format none --js
     | `code`, `key` | Identity across runs. `code` is the finding's class: the script's own `code` (or slug-shaped `type`), else its wording with numbers, URLs and quoted names removed, prefixed with the check (`broken_links.broken-link-s-found`). `key` adds the subject back (`…#https://…`), so two pages with one defect stay two findings. A script that wants a stable identity through rewording should emit `code` |
     | `status`, `first_seen` | `null` without `--previous`. With it: `new` or `persisting`, and the timestamp of the first run in the chain that saw it |
     | `traffic_at_stake` | `null` without `--gsc-property`/`--gsc-pages`, for data gaps, and for findings no URL ties to a page. Else `{"scope": "site"}` (site-level check, no figure) or `{"scope": "pages", "clicks", "impressions", "urls_named", "urls_matched", "basis"}`; both carry `source` and `window` |
+    | `reach`, `reach_hint` | `sitewide`: on at least 80% of the pages the check read (3 or more), or in the header/footer, so it lives in a shared layout or the server setup and one fix clears every page. `whole_site`: the check reads one site-wide setting (headers, robots.txt, sitemap, redirects). `null`: one page, or not known. A script sets it with `scope: "sitewide"` or `pages_affected` / `pages_checked` |
 
   - `sections_run`: the checks that returned a result this run; what `--previous` uses to tell fixed from not re-checked
   - `render_warning`: `null`, or why `--render auto` could not render and audited the static HTML instead (Playwright or its browser missing). The page-level checks still ran, on the static HTML
@@ -211,6 +217,13 @@ python scripts/ga4_audit.py --property 123456789 --event generate_lead --product
 
 # Demo requests on two rulers: GA4 events vs clean CRM people (CRM export, no API)
 python scripts/conversion_reconcile.py --crm submissions.csv --ga4 ga4-monthly.csv --production-host example.com --compare 2025-06:2025-08,2026-06:2026-08 --json
+
+# Robots directives that keep pages out of snippets and AI answers (meta tags + X-Robots-Tag)
+python scripts/snippet_controls.py https://example.com --graph site_graph.json --json
+
+# Buttons, links and form fields AI agents cannot identify; site technologies
+python scripts/agent_readability.py page.html --url https://example.com --json
+python scripts/tech_detect.py https://example.com --json
 
 # Every value the site states for one claim (connector count, compliance wording, prices)
 python scripts/claim_values.py https://example.com --urls https://example.com/integrations --facts brand.json

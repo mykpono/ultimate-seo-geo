@@ -63,6 +63,8 @@ AI search citation: crawlers, llms.txt, entities, social meta, citability signal
 | `robots_checker.py` | AI crawler access |
 | `llms_txt_checker.py` | llms.txt |
 | `entity_checker.py` | Entity signals |
+| `snippet_controls.py` | nosnippet / max-snippet / noarchive (usable in AI answers) |
+| `agent_readability.py` | Controls AI agents cannot identify |
 | `social_meta.py` | OG + Twitter Card |
 
 **References:** `references/ai-search-geo.md`, `references/entity-optimization.md`
@@ -75,7 +77,7 @@ CWV and load performance (field/lab). INP not FID.
 
 | Script | Purpose |
 |--------|---------|
-| `pagespeed.py` | PSI API |
+| `pagespeed.py` | PSI API (vitals, accessibility, best practices) |
 | `image_checker.py` | Image SEO signals |
 
 **References:** `references/technical-checklist.md`, `references/image-seo.md`

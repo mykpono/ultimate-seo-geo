@@ -103,7 +103,9 @@ def test_summary_contract():
         "traffic_at_stake": None,
         "examples": [{"url": "https://ex.com/", "excerpt": None, "fetched_at": "2026-09-14T10:00:00",
                       "url_source": "audited_url"}],
-        "guard": None}
+        "guard": None,
+        "reach": "whole_site",
+        "reach_hint": "Whole site: one setting in the server, CDN or a root file covers every page."}
     assert summary["findings"][1]["severity"] == "medium" and summary["findings"][1]["level"] == "warning"
     json.dumps(summary)  # serialisable as-is
 
