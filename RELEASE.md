@@ -366,6 +366,10 @@ python3 scripts/check_github_release.py
 gh release list --limit 3   # confirm vX.Y.Z appears as Latest
 ```
 
+**The major tag moves by itself.** After the Release is verified, the same workflow points `v1`
+at the new tag, so `uses: mykpono/ultimate-seo-geo@v1` runs it. It moves only forward: tagging a
+patch to an older line (v1.9.1 after v1.10.0) leaves `v1` where it is. Do not move `v1` by hand.
+
 **List it on the GitHub Marketplace (by hand, every release).** The Action is listed at
 github.com/marketplace/actions/ultimate-seo-geo-audit, and GitHub has no API for listing a
 release. The workflow's run summary links to the release's edit page: tick **Publish this Action
