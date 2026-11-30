@@ -366,6 +366,13 @@ python3 scripts/check_github_release.py
 gh release list --limit 3   # confirm vX.Y.Z appears as Latest
 ```
 
+**List it on the GitHub Marketplace (by hand, every release).** The Action is listed at
+github.com/marketplace/actions/ultimate-seo-geo-audit, and GitHub has no API for listing a
+release. The workflow's run summary links to the release's edit page: tick **Publish this Action
+to the GitHub Marketplace**, keep the categories (Continuous integration, Monitoring), click
+**Update release** and confirm with your passkey. A release that is not ticked is still a
+release; the listing just keeps showing the last one that was.
+
 **Fallback only** — if the workflow could not run (Actions outage, token scope), create the
 Release by hand with the same notes the workflow would have used:
 

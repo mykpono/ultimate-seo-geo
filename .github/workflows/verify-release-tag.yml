@@ -58,3 +58,21 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: python3 scripts/check_github_release.py --version "${GITHUB_REF_NAME#v}"
+
+      # The GitHub Marketplace listing has no API: a person ticks "Publish this Action to the
+      # GitHub Marketplace" on the release and confirms with their passkey. This puts the link
+      # to that page where the run ends, so listing a release is one click away.
+      - name: Link to list this release on the GitHub Marketplace
+        env:
+          REPO: ${{ github.repository }}
+          SERVER: ${{ github.server_url }}
+        run: |
+          {
+            echo "## List ${GITHUB_REF_NAME} on the GitHub Marketplace"
+            echo
+            echo "The Marketplace still shows the last release someone listed. To list this one, open"
+            echo "**[${GITHUB_REF_NAME} → Edit release](${SERVER}/${REPO}/releases/edit/${GITHUB_REF_NAME})**,"
+            echo "tick **Publish this Action to the GitHub Marketplace**, check the categories"
+            echo "(Continuous integration, Monitoring), click **Update release** and confirm with your passkey."
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "::notice title=List on the GitHub Marketplace::${SERVER}/${REPO}/releases/edit/${GITHUB_REF_NAME}"
