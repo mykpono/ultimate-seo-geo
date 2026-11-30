@@ -39,6 +39,8 @@ lint rules; scores and existing keys are unchanged.
   phrased as a missing section when the sitemap lists none of it.
 
 ### Changed
+- The GitHub Action's `action.yml` description is now under 125 characters, the GitHub Marketplace
+  limit, so the Action can be listed there.
 - § 2 says what to do with `internal-absence` and with a guarded fix; the report template documents
   `guard` and the new lint rules; § 26 and the script matrix describe `sections` and `--live-pages`.
 

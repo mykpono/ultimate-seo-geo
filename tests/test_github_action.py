@@ -210,6 +210,15 @@ def run_lines(text):
     return out
 
 
+def test_the_action_can_be_listed_on_the_marketplace():
+    """The Marketplace refuses a description of 125 characters or more, and needs a name and branding."""
+    m = re.search(r"^description: (.+)$", ACTION, re.M)
+    assert m, "description must be a single plain line so its length is what the Marketplace sees"
+    assert len(m.group(1).strip()) < 125
+    assert re.search(r"^name: \S", ACTION, re.M)
+    assert re.search(r"^branding:\n  icon: \S+\n  color: \S+", ACTION, re.M)
+
+
 @pytest.mark.parametrize("path", [ROOT / "action.yml", SMOKE, *EXAMPLES], ids=lambda p: p.name)
 def test_no_expression_is_pasted_into_a_shell(path):
     """${{ }} inside run: is a script-injection hole; values must arrive through env:."""
