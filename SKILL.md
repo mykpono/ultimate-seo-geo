@@ -28,7 +28,7 @@ clear fix directive — not just diagnosis.
 
 ### Routing (read only what you need)
 
-Read **one** procedure file and at most **two** topical `references/*.md` files per task. Loading more adds tokens and latency with no quality gain ([Skills progressive disclosure](https://github.com/anthropics/claude-cookbooks/tree/main/skills)). A full audit reads only `02-full-site-audit.md`: it is the complete Mode 1 playbook.
+Read **one** procedure file and at most **two** topical `references/*.md` files per task. Loading more adds tokens and latency with no quality gain. A full audit reads only `02-full-site-audit.md`: it is the complete Mode 1 playbook.
 
 | Goal | Read | Run |
 |------|------|-----|

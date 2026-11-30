@@ -28,7 +28,7 @@ After generating any Mode 1 audit output — before delivering it — run this i
 | 13 | Every recommendation is falsifiable | Each finding includes a **Falsifiability** field stating what evidence would prove the recommendation wrong. Unfalsifiable recommendations are opinion, not guidance. | Add falsifiability statement or demote to informational note |
 | 14 | Mode 2 plans use dependency sequencing | Action items include **Blocked By** and **Unblocks** columns. Plan is topologically sorted — no action scheduled before its blockers. | Reorder the plan; add missing dependency fields |
 
-This pattern is adapted from Anthropic's [Evaluator-Optimizer workflow](https://github.com/anthropics/claude-cookbooks/tree/main/patterns/agents) — one pass generates, a second pass evaluates before output reaches the user.
+This is an evaluator-optimizer pattern — one pass generates, a second pass evaluates before output reaches the user.
 
 **Retired schema (safe to remove)** — Google no longer processes these types at all: SpecialAnnouncement (July 2025), ClaimReview (June 2025), VehicleListing (June 2025), EstimatedSalary (June 2025), LearningVideo (June 2025), EnergyConsumptionDetails (replaced by Certification, April 2025), CourseInfo (June 2025). Note: Dataset is NOT discontinued — it is consumed by Dataset Search, just not by general Google Search (clarified November 5, 2025). Practice Problem is likewise NOT a removable type: its markup is `@type: Quiz`, a still-valid schema.org type — see the next paragraph.
 
