@@ -9,6 +9,7 @@ book, buy or sign up on the user's behalf. The same defect fails WCAG 4.1.2
 (Name, Role, Value) for people using screen readers.
 
 Usage:
+    python agent_readability.py https://example.com --json
     python agent_readability.py page.html
     python agent_readability.py page.html --url https://example.com --json
     python agent_readability.py page.html --graph site_graph.json --json
@@ -131,18 +132,30 @@ def analyze(html: str | None, url: str | None = None, graph_pages: list | None =
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Find buttons, links and form fields AI agents cannot identify.")
-    parser.add_argument("html_file", help="Saved HTML of the page (the homepage when used with --graph)")
+    parser.add_argument("html_file", help="Saved HTML of the page, or its http(s) URL to fetch "
+                                          "(the homepage when used with --graph)")
     parser.add_argument("--url", help="The page's URL, for examples in the findings")
     parser.add_argument("--graph", help="site_graph.py JSON: count unnamed controls on every crawled page")
     parser.add_argument("--json", action="store_true", help="Output JSON")
     args = parser.parse_args()
 
-    try:
-        with open(args.html_file, encoding="utf-8", errors="ignore") as fh:
-            html = fh.read()
-    except OSError as exc:
-        print(json.dumps({"error": str(exc), "measured": False}) if args.json else f"Error: {exc}")
-        return 1
+    if args.html_file.startswith(("http://", "https://")):
+        from fetch_page import fetch_page
+
+        fetched = fetch_page(args.html_file, timeout=20)
+        if fetched.get("error"):
+            print(json.dumps({"error": fetched["error"], "measured": False}) if args.json else f"Error: {fetched['error']}")
+            return 1
+        html = fetched.get("content", "")
+        args.url = args.url or args.html_file
+    else:
+        try:
+            with open(args.html_file, encoding="utf-8", errors="ignore") as fh:
+                html = fh.read()
+        except OSError as exc:
+            print(json.dumps({"error": f"{exc}. Pass saved HTML or an http(s) URL.", "measured": False})
+                  if args.json else f"Error: {exc}. Pass saved HTML or an http(s) URL.")
+            return 1
     graph_pages = None
     if args.graph:
         from site_graph import load_graph

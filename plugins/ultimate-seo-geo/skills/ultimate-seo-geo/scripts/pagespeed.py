@@ -18,6 +18,7 @@ Usage:
 
 import argparse
 import json
+import os
 import sys
 import time
 
@@ -29,6 +30,8 @@ except ImportError:
 
 
 PSI_API = "https://www.googleapis.com/pagespeedonline/v5/runPagespeed"
+# Read when --api-key is not passed. Never printed.
+API_KEY_ENV = "PAGESPEED_API_KEY"
 
 # Current CWV thresholds (as of 2026)
 CWV_THRESHOLDS = {
@@ -206,6 +209,9 @@ def get_pagespeed(url: str, strategy: str = "mobile", api_key: str = None, categ
         "strategy": strategy,
         "category": categories,
     }
+    # The key comes from --api-key or the PAGESPEED_API_KEY environment variable, so a
+    # generate_report.py run (which passes no key) is not held to the shared public quota.
+    api_key = api_key or os.environ.get(API_KEY_ENV) or None
     if api_key:
         params["key"] = api_key
 
@@ -222,7 +228,8 @@ def get_pagespeed(url: str, strategy: str = "mobile", api_key: str = None, categ
                     time.sleep(wait_time)
                     continue
                 else:
-                    result["error"] = "Rate limited by Google API. Wait a few minutes or add an API key."
+                    result["error"] = ("Rate limited by Google API. Wait a few minutes." if api_key else
+                                       f"Rate limited by Google API. Wait a few minutes or set {API_KEY_ENV}.")
                     return result
 
             if resp.status_code != 200:
@@ -240,7 +247,9 @@ def get_pagespeed(url: str, strategy: str = "mobile", api_key: str = None, categ
             result["error"] = "API request timed out (60s) — try again later"
             return result
         except requests.exceptions.RequestException as e:
-            result["error"] = f"Request failed: {e}"
+            # requests puts the full request URL, key included, in its error text.
+            message = str(e).replace(api_key, "REDACTED") if api_key else str(e)
+            result["error"] = f"Request failed: {message}"
             return result
         except (KeyError, ValueError, json.JSONDecodeError) as e:
             result["error"] = f"Failed to parse API response: {e}"
@@ -397,7 +406,7 @@ def main():
     parser.add_argument("--strategy", "-s", default="mobile",
                         choices=["mobile", "desktop"], help="Analysis strategy")
     parser.add_argument("--json", "-j", action="store_true", help="Output as JSON")
-    parser.add_argument("--api-key", help="Google API key for higher rate limits")
+    parser.add_argument("--api-key", help=f"Google API key for higher rate limits (default: ${API_KEY_ENV})")
     parser.add_argument("--categories", default=",".join(CATEGORIES),
                         help="Comma-separated Lighthouse categories (default: performance,accessibility,best-practices)")
 

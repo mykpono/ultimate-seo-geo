@@ -333,8 +333,18 @@ def analyze_lastmod(entries: list[dict], sample: int = LASTMOD_SAMPLE, check_pag
         issues.append({"severity": "high", "finding": f"{len(future)} <lastmod> value(s) are in the future (e.g. {future[0]}).",
                        "fix": "Generate lastmod from the content's actual modification time, in UTC; future dates are ignored and discredit the rest."})
     if len(with_lm) >= LASTMOD_MIN_URLS and identical_share >= LASTMOD_IDENTICAL_SHARE:
-        issues.append({"severity": "warning", "finding": f"{identical_share:.0%} of {len(with_lm)} <lastmod> values are the same date ({top_value}).",
-                       "fix": "A single date across the site means lastmod is the build time, not the change time; Google stops trusting it. Emit each page's real modification date or drop the tag."})
+        # A shared date is the build time only when it is the day of this read. An
+        # older shared date was not written by the latest build: it may be a real
+        # sitewide change, so it is a question to confirm, not a defect.
+        shared_is_today = top_value in ((now - timedelta(days=1)).strftime("%Y-%m-%d"), now.strftime("%Y-%m-%d"),
+                                        (now + timedelta(days=1)).strftime("%Y-%m-%d"))
+        result["most_common_is_today"] = shared_is_today
+        if shared_is_today:
+            issues.append({"severity": "warning", "finding": f"{identical_share:.0%} of {len(with_lm)} <lastmod> values are the same date ({top_value}).",
+                           "fix": "A single date across the site that is also today's date means lastmod is the build time, not the change time; Google stops trusting it. Emit each page's real modification date or drop the tag."})
+        else:
+            issues.append({"severity": "info", "finding": f"{identical_share:.0%} of {len(with_lm)} <lastmod> values are the same date ({top_value}).",
+                           "fix": "One shared date that is not today's: confirm a sitewide change landed that day. If the date is set by hand or by an old build, emit each page's real modification date instead."})
     elif len(with_lm) >= LASTMOD_MIN_URLS and recent_24h == len(with_lm):
         issues.append({"severity": "info", "finding": f"All {len(with_lm)} <lastmod> values are within the last 24 hours.",
                        "fix": "If the site was not just republished wholesale, lastmod is being regenerated on every build; emit real change dates."})
@@ -435,8 +445,10 @@ def analyze_structure(files: list[dict], entries: list[dict], site_host: str, is
         issues.append({"severity": "warning", "finding": f"{result['http_entries']} sitemap URL(s) use http:// on an https site.",
                        "fix": "List the https canonical URLs only."})
     if is_index and children and not organised and len(children) > 1:
-        issues.append({"severity": "info", "finding": f"The sitemap index has {len(children)} child files but they are not organised by section (each file mixes sections).",
-                       "fix": "Optional: one child per section makes Search Console coverage reports diagnosable per section."})
+        mixed = [sf for sf in section_files if sf["top_section_share"] < 0.8]
+        issues.append({"severity": "info", "finding": f"{len(mixed)} of {len(section_files)} child sitemap files hold more than one top-level path.",
+                       "evidence": "; ".join(f"{sf['file'].rsplit('/', 1)[-1]}: {sf['sections']} paths, {sf['top_section_share']:.0%} under {sf['top_section']}" for sf in mixed[:4]),
+                       "fix": "Optional: one child per top-level path makes Search Console coverage reports diagnosable per section. Files grouped by theme are fine as they are."})
     return result, issues
 
 

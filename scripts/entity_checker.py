@@ -103,6 +103,9 @@ def extract_entities_from_schema(soup: BeautifulSoup) -> list:
             if entity_type:
                 entities.append({
                     "type": entity_type,
+                    # LocalBusiness or any subtype among the node's types. An
+                    # Organization alone is not a local business.
+                    "local": jsonld.is_local_business(item),
                     "name": item.get("name", ""),
                     "url": item.get("url", ""),
                     "sameAs": item.get("sameAs", []),
@@ -331,7 +334,9 @@ def check_nap_consistency(soup: BeautifulSoup, entities: list) -> list:
     has_phone = has_visible_phone(page_text)
     has_address = bool(re.search(r"\d{1,5}\s+\w+\s+(street|st|avenue|ave|road|rd|blvd|drive|dr|lane|ln)", page_text, re.I))
 
-    if not has_phone and local_entities:
+    # Asked of local businesses only: a software company's Organization node
+    # does not owe the page a phone number.
+    if not has_phone and any(e.get("local") or e["type"] == "LocalBusiness" for e in local_entities):
         issues.append({
             "severity": "Info",
             "finding": "No phone number detected on page for LocalBusiness entity.",

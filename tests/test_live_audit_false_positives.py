@@ -120,7 +120,7 @@ def test_without_the_preload_the_hero_is_judged_not_the_logo():
     findings = image_checker.analyze_html(html, SITE)["issues"]
     fp = [i for i in findings if "fetchpriority" in i["finding"]]
     assert len(fp) == 1 and "hero-slide.webp" in fp[0]["evidence"]
-    assert fp[0]["finding"] == 'First <img> is missing fetchpriority="high".'   # wording (finding code) unchanged
+    assert fp[0]["finding"] == 'LCP candidate is missing fetchpriority="high".'   # code pinned by test_live_audit_1_28_1
 
 
 def test_a_preload_without_high_priority_does_not_suppress_the_finding():
@@ -137,7 +137,7 @@ def test_a_large_alt_empty_hero_poster_is_still_the_candidate():
 
 @pytest.mark.parametrize("attrs", ['role="presentation"', 'aria-hidden="true"', 'alt=""', 'width="48" height="48" alt="Logo"'])
 def test_small_or_decorative_images_alone_raise_no_lcp_finding(attrs):
-    assert not any(f.startswith("First <img>") for f in _findings(f'<img src="/i.png" {attrs}>'))
+    assert not any(f.startswith("LCP candidate") for f in _findings(f'<img src="/i.png" {attrs}>'))
 
 
 def test_first_content_image_is_still_checked():
@@ -283,6 +283,6 @@ def test_evidence_names_at_most_three_sentences():
 
 def test_citation_deduction_is_unchanged():
     body = " ".join(f"Study {i} found {i}0% growth." for i in range(1, 7))
-    data = content_quality.analyze_html(f"<main><p>{body}</p></main>", SITE)
+    data = content_quality.analyze_html(f"<main><p>{body}</p></main>", SITE.rstrip("/") + "/blog/growth")
     # 6 claims, 0 outbound links: 6 * 3 = 18; short page -20; no author -10; no date -5
     assert data["citation_gap"] == 6 and data["score"] == 100 - 18 - 20 - 10 - 5

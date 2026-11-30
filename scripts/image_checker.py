@@ -74,26 +74,95 @@ def is_small(img) -> bool:
     return w is not None and h is not None and w < SMALL_IMAGE_PX and h < SMALL_IMAGE_PX
 
 
+_FILL_POSITION = re.compile(r"(?:^|;)\s*position\s*:\s*absolute\b", re.I)
+_FILL_WIDTH = re.compile(r"(?:^|;)\s*width\s*:\s*100%", re.I)
+_FILL_HEIGHT = re.compile(r"(?:^|;)\s*height\s*:\s*100%", re.I)
+
+
+def _fills_its_box(img) -> bool:
+    """Sized by its container, not by width/height attributes: Next.js `fill`
+    (data-nimg="fill"), or inline position:absolute with width and height 100%."""
+    if (_attr(img, "data-nimg") or "").strip().lower() == "fill":
+        return True
+    style = str(_attr(img, "style") or "")
+    return bool(_FILL_POSITION.search(style) and _FILL_WIDTH.search(style) and _FILL_HEIGHT.search(style))
+
+
 def _declared_large(img) -> bool:
     w, h = _px(_attr(img, "width")), _px(_attr(img, "height"))
-    return w is not None and h is not None and w >= SMALL_IMAGE_PX and h >= SMALL_IMAGE_PX
+    if w is not None and h is not None and w >= SMALL_IMAGE_PX and h >= SMALL_IMAGE_PX:
+        return True
+    return _fills_its_box(img)
 
 
-def lcp_candidate(imgs: list):
-    """The first <img> likely to be the LCP element, or None.
+def _srcset_urls(value) -> set:
+    """The URLs of a srcset / imagesrcset value (descriptors dropped), plus a bare URL as given."""
+    urls = set()
+    for part in re.split(r",\s+", str(value or "").strip()):
+        bits = part.strip().split()
+        if bits:
+            urls.add(bits[0].rstrip(","))
+    return urls
 
-    Small images (icons, logos) never are. A decorative image (alt="",
-    aria-hidden, role=presentation) is skipped unless its declared size says
-    it is large: a hero poster is often alt="" (one live site's 1920x696
-    hero is), and LCP is decided by rendered size, not by alt text.
+
+def _image_preload_urls(soup) -> set:
+    """Every URL named by a <link rel="preload" as="image"> (href and imagesrcset)."""
+    urls = set()
+    for link in (soup.find_all("link") if soup is not None else ()):
+        if "preload" not in str(_attr(link, "rel") or "").lower().split():
+            continue
+        if (_attr(link, "as") or "").strip().lower() != "image":
+            continue
+        href = (_attr(link, "href") or "").strip()
+        if href:
+            urls.add(href)
+        urls |= _srcset_urls(_attr(link, "imagesrcset"))
+    return urls
+
+
+def lcp_candidate_with_basis(imgs: list, soup=None) -> tuple:
+    """(img, basis) for the <img> most likely to be the LCP element, or (None, None).
+
+    The page's own priority hints are read first, strongest first, because the
+    author has already said which image matters:
+
+    1. "fetchpriority": an <img fetchpriority="high"> that is not declared small,
+       whatever its alt text.
+    2. "preload": an <img> whose src or srcset is named by a
+       <link rel="preload" as="image">.
+    3. "first": the first image that is neither small nor decorative. A
+       decorative image (alt="", aria-hidden, role=presentation) is skipped
+       unless it is declared large or fills its box: a hero poster is often
+       alt="" (one live site's 1920x696 hero is), and LCP is decided by
+       rendered size, not by alt text.
+    4. "first-after-skipped": as 3, but decorative images of unknown size came
+       before it. One of them may be the real hero, so the pick is a guess.
     """
+    for img in imgs:
+        if (_attr(img, "fetchpriority") or "").strip().lower() == "high" and not is_small(img):
+            return img, "fetchpriority"
+    preloaded = _image_preload_urls(soup)
+    if preloaded:
+        for img in imgs:
+            if is_small(img):
+                continue
+            src = (_attr(img, "src") or "").strip()
+            if (src and src in preloaded) or (_srcset_urls(_attr(img, "srcset")) & preloaded):
+                return img, "preload"
+    skipped = False
     for img in imgs:
         if is_small(img):
             continue
         if is_decorative(img) and not _declared_large(img):
+            skipped = True
             continue
-        return img
-    return None
+        return img, ("first-after-skipped" if skipped else "first")
+    return None, None
+
+
+def lcp_candidate(imgs: list, soup=None):
+    """The <img> likely to be the LCP element, or None. See lcp_candidate_with_basis."""
+    return lcp_candidate_with_basis(imgs, soup)[0]
 
 
 _OBJECT_FIT_COVER = re.compile(r"(?:^|[;{\s])object-fit\s*:\s*cover\b", re.I)
@@ -237,7 +306,7 @@ def analyze_html(html: str, base_url: str) -> dict:
     # alt="" aria-hidden="true"; the hero comes after it.
     lcp_issues = []
     lcp_srcset = None   # None: no LCP candidate
-    candidate = lcp_candidate(imgs)
+    candidate, lcp_basis = lcp_candidate_with_basis(imgs, soup)
     if candidate is not None:
         first_img = candidate
         loading = (_attr(first_img, "loading") or "").lower()
@@ -248,16 +317,23 @@ def analyze_html(html: str, base_url: str) -> dict:
         lcp_srcset = {"assessed": True, "has_srcset": has_srcset}
 
         if loading == "lazy":
+            # Picked after passing over decorative images of unknown size: any of
+            # them may be the real hero, so this is not stated as Critical.
+            guessed = lcp_basis == "first-after-skipped"
             lcp_issues.append({
-                "severity": "critical",
-                "finding": "First <img> has loading=\"lazy\" — this delays the LCP element.",
-                "evidence": evidence,
-                "fix": "Remove loading=\"lazy\" from the first/hero image. Only lazy-load below-the-fold images.",
+                "severity": "high" if guessed else "critical",
+                "code": "first-img-has-loading",
+                "finding": "LCP candidate has loading=\"lazy\" — this delays the LCP element.",
+                "evidence": evidence + (" (inferred: earlier decorative images of unknown size were passed over; "
+                                        "confirm the LCP element with PageSpeed)" if guessed else ""),
+                "fix": "Remove loading=\"lazy\" from the hero image. Only lazy-load below-the-fold images.",
+                **({"confidence": "Likely"} if guessed else {}),
             })
         if fetchpriority not in ("high",) and preload is None:
             lcp_issues.append({
                 "severity": "warning",
-                "finding": "First <img> is missing fetchpriority=\"high\".",
+                "code": "first-img-is-missing-fetchpriority",
+                "finding": "LCP candidate is missing fetchpriority=\"high\".",
                 "evidence": evidence,
                 "fix": "Add fetchpriority=\"high\" to the LCP/hero image to preload it sooner.",
             })
@@ -280,7 +356,8 @@ def analyze_html(html: str, base_url: str) -> dict:
         elif not has_srcset:
             lcp_issues.append({
                 "severity": "warning",
-                "finding": "First <img> has no srcset attribute.",
+                "code": "first-img-has-no-srcset-attribute",
+                "finding": "LCP candidate has no srcset attribute.",
                 "evidence": evidence,
                 "fix": "Add srcset with multiple resolutions (e.g. image-480w.webp 480w, image-800w.webp 800w) for responsive delivery.",
             })
@@ -346,6 +423,8 @@ def analyze_html(html: str, base_url: str) -> dict:
             deductions += 5
         if any(i["severity"] == "critical" for i in lcp_issues):
             deductions += 20
+        elif any(i["severity"] == "high" for i in lcp_issues):
+            deductions += 10
         if missing_dimensions > total // 2:
             deductions += 10
         if raster_srcs:
