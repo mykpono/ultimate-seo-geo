@@ -9,6 +9,7 @@ Each major automated check has a **script** you can run alone (usually with `--j
 | Full bundled report | §2, §21 | `generate_report.py` | `python scripts/generate_report.py https://example.com -o report.html` |
 | Short view of any one script's output (full output saved to a file) | §21 | `brief.py` | `python scripts/brief.py internal_links.py https://example.com --json` |
 | CI gate on the full report (JSON summary, exit codes) | §21, §22 | `generate_report.py` | `python scripts/generate_report.py URL --format none --json summary.json --fail-under 70 --fail-on critical` |
+| Guard on fixes that noindex, delete, redirect, consolidate or disallow pages: held for a decision when a page is in paid or live use or has search clicks | §2 | `generate_report.py` | `python scripts/generate_report.py URL --live-pages ga4-paid-landing-pages.csv --gsc-pages Pages.csv --json summary.json` (each finding's `guard`: blocked, check, clear or unchecked) |
 | Monthly re-run with the delta since last time | §21 | `generate_report.py` | `python scripts/generate_report.py URL --json summary.json --previous last-month.json` |
 | Robots.txt + AI crawlers | §4, §3 | `robots_checker.py` | `python scripts/robots_checker.py URL --json` |
 | AI crawler access through firewalls / CDNs (suspected blocks) | §3, §4 | `ai_bot_access.py` | `python scripts/ai_bot_access.py URL --json` |
@@ -41,7 +42,7 @@ Each major automated check has a **script** you can run alone (usually with `--j
 | Sitemap lastmod plausibility (coverage, invalid / future / one-date-everywhere, 20-page comparison with the pages' own modified dates) | §11 | `sitemap_checker.py` | `python scripts/sitemap_checker.py URL --lastmod --json` (`--no-page-dates` skips the page fetches) |
 | Sitemap structure (index layout, per-section children, file sizes, duplicates, foreign hosts, http entries) | §11 | `sitemap_checker.py` | `python scripts/sitemap_checker.py URL --structure --json` |
 | Page indexing week over week (two GSC exports: reasons that moved, technical vs quality vs discovery, one to investigate) | §11 | `index_coverage_diff.py` | `python scripts/index_coverage_diff.py last-week.zip this-week.zip --shipped shipped.txt --json` (`--examples OLD NEW --sitemap URL` for one reason's URLs) |
-| Sitemap vs crawl reconciliation (unlisted indexable pages; listed noindex / redirect / canonicalised / 404 URLs; orphans after a complete crawl) | §11, §9 | `sitemap_checker.py` | `python scripts/sitemap_checker.py URL --reconcile site_graph.json --json` |
+| Sitemap vs crawl reconciliation (unlisted indexable pages; listed noindex / redirect / canonicalised / 404 URLs; orphans after a complete crawl; `sections`: the gap per site section, a finding when one section is mostly unlisted) | §11, §9 | `sitemap_checker.py` | `python scripts/sitemap_checker.py URL --reconcile site_graph.json --json` |
 | Local surface signals | §12 | `local_signals_checker.py` | `python scripts/local_signals_checker.py URL --json` |
 | IndexNow (full key validation) | §4 | `indexnow_checker.py` | `python scripts/indexnow_checker.py URL --key KEY --json` |
 | IndexNow (probe, no key) | §4 | `indexnow_checker.py` | `python scripts/indexnow_checker.py URL --probe --json` |

@@ -266,3 +266,58 @@ def test_reconcile_flag_loads_the_graph_file(monkeypatch, tmp_path):
     out = sc.check_sitemaps(S, sample_size=0, reconcile_graph=str(path))
     assert out["reconcile"]["crawled_not_in_sitemap"]["examples"] == [S + "/extra"]
     assert out["score"] == sc.check_sitemaps(S, sample_size=0)["score"]
+
+
+# --- reconcile by section -------------------------------------------------------------------------
+
+
+def _section_site(listed_integrations=2, crawled_integrations=10, blog=6, blog_listed=6):
+    pages = [_page(S + "/")]
+    pages += [_page(f"{S}/integrations/i{n}") for n in range(crawled_integrations)]
+    pages += [_page(f"{S}/blog/p{n}") for n in range(blog)]
+    pages += [_page(f"{S}/docs/d{n}", robots="noindex") for n in range(8)]          # not listable: never a gap
+    sitemap = [S + "/"] + [f"{S}/integrations/i{n}" for n in range(listed_integrations)]
+    sitemap += [f"{S}/blog/p{n}" for n in range(blog_listed)]
+    entries = [{"url": u, "lastmod": None, "source": "sm"} for u in sitemap]
+    return entries, _graph(pages, complete=False)
+
+
+def test_a_section_the_sitemap_mostly_misses_is_one_finding_with_examples():
+    entries, g = _section_site()
+    r, issues = sc.reconcile_with_graph(entries, g)
+    rows = {s["section"]: s for s in r["sections"]}
+    assert rows["/integrations/"] == {"section": "/integrations/", "sitemap": 2, "crawled": 10, "unlisted": 8,
+                                      "listed_problems": 0, "unreached": 0, "unlisted_share": 0.8,
+                                      "unlisted_examples": [f"{S}/integrations/i{n}" for n in (2, 3, 4, 5, 6)]}
+    assert rows["/blog/"]["unlisted"] == 0 and "/docs/" not in rows        # noindex pages are not expected
+    [gap] = [i for i in issues if i.get("type") == "sitemap-section-gap"]
+    assert gap["finding"].startswith("8 of 10 crawled, indexable pages in /integrations/ are not in the sitemap (80%")
+    assert gap["urls"][0] == f"{S}/integrations/i2" and gap["label"] == "/integrations/"
+
+
+def test_a_section_with_nothing_listed_reads_as_missing():
+    entries, g = _section_site(listed_integrations=0, crawled_integrations=6)
+    _, issues = sc.reconcile_with_graph(entries, g)
+    [gap] = [i for i in issues if i.get("type") == "sitemap-section-gap"]
+    assert gap["finding"].startswith("The /integrations/ section is missing from the sitemap: 6")
+
+
+@pytest.mark.parametrize("listed, crawled", [(0, 4), (8, 10)])   # too few pages; too small a share
+def test_small_or_partial_gaps_are_not_section_findings(listed, crawled):
+    entries, g = _section_site(listed_integrations=listed, crawled_integrations=crawled)
+    _, issues = sc.reconcile_with_graph(entries, g)
+    assert not [i for i in issues if i.get("type") == "sitemap-section-gap"]
+
+
+def test_section_of_reads_the_first_segment():
+    assert sc.section_of(S + "/blog/a/b") == "/blog/" and sc.section_of(S + "/pricing") == "/" and sc.section_of(S) == "/"
+
+
+def test_a_section_gap_names_its_pages_in_the_report():
+    import generate_report as gr
+    entries, g = _section_site()
+    _, issues = sc.reconcile_with_graph(entries, g)
+    gap = next(i for i in issues if i.get("type") == "sitemap-section-gap")
+    examples = gr.finding_examples(gap, "sitemap", {"url": S + "/", "timestamp": "T"})
+    assert [e["url"] for e in examples][:2] == [f"{S}/integrations/i2", f"{S}/integrations/i3"]
+    assert {e["url_source"] for e in examples} == {"check"}

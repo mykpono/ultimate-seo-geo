@@ -96,6 +96,7 @@ One register, rendered once in the Plan and referenced everywhere.
 | `status` | `planned` · `in_progress` · `shipped` · `reverted` · `read` · `dropped` |
 | `supersedes` | `{check, finding_id, reason}` when a human judgement overrides a machine finding, so the reader sees both and why |
 | `decision` | The decision ID this needs, when `lane` is `Decision` |
+| `guard` | Required (lint warning `unguarded-destructive`) when `action` would noindex, delete, redirect, consolidate or disallow pages: what was checked first (paid landing pages, pages in live use, Search Console clicks) and what was found. Such a recommendation is never tier `Free` (lint error `destructive-free`) |
 
 Views generated from the register: the Plan timeline by horizon, with **Start today** marked on every `Auto` or `Assisted` item that has no unmet blocker; this week's actions in the Summary (items flagged `brief`, else the first six with horizon `now`); by page (the Strategy's page cards). Only the full register carries each recommendation's anchor; the other views link to it.
 
@@ -140,6 +141,8 @@ The masthead shows the source `version` and `generated` date; every generated ta
 - `opportunity` findings are not in the severity list; `keep` findings carry no fix.
 - Absence claims (a finding whose `observation` says a page type, hub or orphan is missing) only when the graph says the inventory is complete.
 - Every `Decision`-lane recommendation names a decision; every decision is listed.
+- A recommendation that removes, hides or redirects pages is never `Free` and carries a `guard` (warning when it does not).
+- A finding that says the company lacks something internal (a CRM, lead scoring, a process, an owner) is a warning unless its `evidence_status` is `internal`: a crawl cannot see inside the company, so ask it instead (`coverage.not_examined` or a decision).
 - No Core Web Vitals or backlink numbers in prose when the corresponding source is `not_measured`.
 - Every id the page carries is unique: author section ids (`docs.audit.sections`, `docs.strategy.sections`) are valid HTML ids, unique within their part and never one the renderer writes (`coverage`, `findings`, `prompts` …); prompt ids never repeat and never reuse a finding, recommendation or decision id. A section without `id` or `title` is an error.
 - Warnings: the Summary over 700 words, a part's lead over 60, and `docs.*.title`, `docs.*.sub` or `docs.index.how`, which the single page does not render.

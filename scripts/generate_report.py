@@ -710,6 +710,164 @@ def traffic_text(traffic) -> str:
             f"{named} URL{'s' if named != 1 else ''} ({traffic['basis']}; {_traffic_window(traffic)}).")
 
 
+# --- the guard on destructive fixes ------------------------------------------------
+#
+# A fix that noindexes, deletes, redirects, consolidates or disallows pages can cost
+# the client money or break something people use (a paid landing page, a tool, a page
+# sales sends out). Before such a fix reaches a plan, the pages it names are checked
+# against Search Console clicks (--gsc-pages) and a list of pages in paid or live use
+# (--live-pages). Kept in step with report_data_lint.DESTRUCTIVE (a test pins it).
+DESTRUCTIVE = (
+    ("noindex", r"\b(?:add|set|apply|use|put)\s+(?:an?\s+)?(?:meta\s+)?noindex\b"
+                r"|\bnoindex(?:ing)?\s+(?:it|them|the|these|this|thin|duplicate|low)\b"),
+    ("delete", r"\b(?:delete|unpublish|retire|prune|deindex)\b"),
+    ("remove", r"\b(?:remove|take down)\s+(?:the\s+|these\s+|this\s+|thin\s+|duplicate\s+|low[- ]value\s+)?"
+               r"(?:page|pages|post|posts|url|urls|articles?)\b(?!\s+from\s+(?:the\s+)?sitemap)"),
+    ("redirect", r"\b(?:301[- ]?)?redirect\s+(?:it|them|this page|these pages|the page|each (?:page|one)|"
+                 r"the (?:duplicate|thin|old|weaker|losing)\w*)\b"),
+    ("consolidate", r"\b(?:consolidate|merge)\b[^.]{0,60}\b(?:pages?|posts?|articles?|URLs?|into one)\b"),
+    ("410", r"\b(?:return|serve)\s+(?:a\s+)?(?:410|404)\b|\b410 Gone\b"),
+    ("disallow", r"\badd\s+(?:a\s+)?disallow\b|\bdisallow\s+(?:/|the|these|it|them)"),
+)
+_DESTRUCTIVE_RE = [(name, re.compile(pattern, re.I)) for name, pattern in DESTRUCTIVE]
+
+
+def destructive_action(text: str):
+    """The first destructive action a fix asks for (noindex, delete, remove, redirect, …), else None."""
+    for name, pattern in _DESTRUCTIVE_RE:
+        if pattern.search(text or ""):
+            return name
+    return None
+
+
+_LIVE_URL_COLUMNS = ("url", "page", "landing page", "landing_page", "landingpage", "page path", "final url",
+                     "final_url", "final urls", "address")
+_LIVE_COUNT_COLUMNS = ("sessions", "clicks", "users", "conversions", "visits", "views")
+
+
+def load_live_pages(path: str) -> dict:
+    """Pages in paid or live use: {"source", "pages": {traffic_key: {url, count, count_label, source}}}.
+
+    Reads a CSV with a URL column (a GA4 paid landing-page export, a Google Ads
+    final-URL report, any team list) and optional sessions/clicks and source
+    columns, a JSON list of URLs or {"url": ...} objects, or plain text with one
+    URL per line. Paths ("/pricing") are kept as paths and matched on path alone.
+    """
+    import csv
+    with open(path, encoding="utf-8-sig") as fh:
+        raw = fh.read()
+    rows = []
+    text = raw.strip()
+    if text.startswith(("[", "{")):
+        data = json.loads(text)
+        items = data.get("pages") if isinstance(data, dict) else data
+        for item in items or []:
+            rows.append(item if isinstance(item, dict) else {"url": item})
+    elif text and ("," in text.splitlines()[0] or text.splitlines()[0].strip().lower() in _LIVE_URL_COLUMNS):
+        reader = csv.DictReader(text.splitlines())
+        for row in reader:
+            rows.append({str(k or "").strip().lower(): v for k, v in row.items()})
+    else:
+        rows = [{"url": line.strip()} for line in text.splitlines()
+                if line.strip().startswith(("http://", "https://", "/"))]
+    pages = {}
+    label = os.path.basename(path)
+    for row in rows:
+        url = next((str(row[c]).strip() for c in _LIVE_URL_COLUMNS if row.get(c)), "")
+        if not url:
+            continue
+        key = traffic_key(url) if url.startswith(("http://", "https://")) else "*" + (url.split("?")[0].rstrip("/") or "/")
+        count_col = next((c for c in _LIVE_COUNT_COLUMNS if str(row.get(c) or "").strip()), None)
+        count = None
+        if count_col:
+            try:
+                count = float(str(row[count_col]).replace(",", ""))
+            except ValueError:
+                count = None
+        slot = pages.setdefault(key, {"url": url, "count": 0.0, "count_label": count_col, "source": None})
+        if count is not None:
+            slot["count"] += count
+        slot["source"] = slot["source"] or (str(row.get("source") or row.get("campaign") or row.get("channel") or "").strip() or None)
+    if not pages:
+        raise ValueError("no URLs found (expected a url, page, landing page or final url column)")
+    return {"source": label, "pages": pages}
+
+
+def _live_hit(key: str, live: dict):
+    pages = live.get("pages") or {}
+    return pages.get(key) or pages.get("*" + ("/" + key.split("/", 1)[1] if "/" in key else "/"))
+
+
+def _finding_page_keys(issue: dict, data: dict) -> tuple:
+    """(traffic_keys of the pages a finding is about, how they were found)."""
+    source = issue.get("source_issue") or {}
+    site_host = traffic_key(data.get("url")).split("/", 1)[0]
+    text = " ".join(str(part or "") for part in (issue.get("finding"), source.get("evidence")))
+    keys = _named_site_urls(source, text, site_host)
+    if keys:
+        return keys, "URLs named in the finding"
+    if issue["section"] in PAGE_SCOPED_CHECKS and data.get("url"):
+        return [traffic_key(data["url"])], "the audited page"
+    return [], None
+
+
+def guard_for(issue: dict, data: dict):
+    """The live-use check on a destructive fix, or None when the fix destroys nothing.
+
+    verdict: "blocked" (a named page is in paid or live use), "check" (it has
+    Search Console clicks), "clear" (both sources were given and neither knows
+    the pages), "unchecked" (a source is missing, or the finding names no page).
+    """
+    action = destructive_action(issue.get("fix") or "") or (destructive_action(issue.get("finding") or "")
+                                                             if not issue.get("fix") else None)
+    if not action or issue.get("kind") in ("data_gap", "opportunity"):
+        return None
+    keys, basis = _finding_page_keys(issue, data)
+    live, gsc = data.get("live_pages"), data.get("gsc_traffic")
+    hits = [dict(_live_hit(k, live), key=k) for k in keys if live and _live_hit(k, live)]
+    clicks = sum((gsc["pages"].get(k) or {}).get("clicks", 0) for k in keys) if gsc else None
+    missing = [name for name, have in (("a paid / live-use page list (--live-pages)", live),
+                                       ("Search Console page clicks (--gsc-pages)", gsc)) if not have]
+    guard = {"action": action, "pages": len(keys), "basis": basis, "search_clicks": clicks,
+             "live_use": [{"url": h["url"], "count": h["count"] or None, "count_label": h["count_label"],
+                           "source": h["source"] or (live or {}).get("source")} for h in hits],
+             "missing": missing}
+    if hits:
+        first = hits[0]
+        amount = f" ({first['count']:,.0f} {first['count_label']})" if first["count"] and first["count_label"] else ""
+        guard["verdict"] = "blocked"
+        guard["note"] = (f"Do not {action} yet: {first['url']} is in paid or live use{amount}"
+                         + (f", and {len(hits) - 1} more named page(s)" if len(hits) > 1 else "")
+                         + ". The owner of that use decides first.")
+    elif clicks:
+        guard["verdict"] = "check"
+        guard["note"] = (f"{clicks:,} Search Console clicks reach the page(s) this would {action}; "
+                         "decide what replaces that traffic before acting.")
+    elif keys and not missing:
+        guard["verdict"] = "clear"
+        guard["note"] = "No paid or live use and no search clicks found for the pages it names."
+    else:
+        guard["verdict"] = "unchecked"
+        what = "it names no page, so check every page it would touch" if not keys else "not checked against " + " or ".join(missing)
+        guard["note"] = f"Before you {action}: {what}. Paid landing pages and pages in live use are not visible to a crawl."
+    return guard
+
+
+def apply_guard(issue: dict, guard) -> None:
+    """A blocked or traffic-carrying destructive fix needs a decision; any destructive fix needs a person."""
+    issue["guard"] = guard
+    if not guard:
+        return
+    if guard["verdict"] in ("blocked", "check"):
+        issue["lane"], issue["lane_reason"] = "Decision", guard["note"]
+    elif issue.get("lane") == "Auto":
+        issue["lane"] = "Assisted"
+        issue["lane_reason"] = "Removes or hides pages: a person confirms before it ships. " + guard["note"]
+
+
+GUARD_LABELS = {"blocked": "BLOCKED", "check": "check traffic", "clear": "clear", "unchecked": "unchecked"}
+
+
 SITE_GRAPH_MAX_PAGES = 80
 SITE_GRAPH_DEPTH = 2
 
@@ -1857,6 +2015,7 @@ def _summary_finding(issue: dict) -> dict:
         "first_seen": None,
         "traffic_at_stake": issue.get("traffic"),
         "examples": issue.get("examples") or [],
+        "guard": issue.get("guard"),
     }
 
 
@@ -2003,7 +2162,11 @@ def build_digest(summary: dict, max_findings: int = DIGEST_MAX_FINDINGS) -> str:
     rank = {sev: i for i, sev in enumerate(SEVERITY_SCALE)}
     ranked = sorted((f for f in findings if f.get("severity") != "info"),
                     key=lambda f: rank.get(f.get("severity"), len(rank)))
-    for f in ranked[:max_findings]:
+    # A fix held back by the guard is never cut to an ID: the reader must see why not to act.
+    held = [f for f in findings if (f.get("guard") or {}).get("verdict") in ("blocked", "check")]
+    shown = ranked[:max_findings] + [f for f in held if f not in ranked[:max_findings]]
+    rest = [f for f in ranked if f not in shown]
+    for f in shown:
         tags = " · ".join(t for t in (f.get("severity"), f.get("lane"), f.get("kind")) if t)
         line = f"- {f.get('id')} [{tags}] {f.get('section')}: {_digest_text(f.get('finding'))}"
         if f.get("fix"):
@@ -2011,13 +2174,14 @@ def build_digest(summary: dict, max_findings: int = DIGEST_MAX_FINDINGS) -> str:
         traffic = traffic_text(f.get("traffic_at_stake"))
         if traffic:
             line += f" Traffic: {_digest_text(traffic, 160)}"
+        if f.get("guard"):
+            line += f" Guard ({GUARD_LABELS[f['guard']['verdict']]}): {_digest_text(f['guard']['note'], 200)}"
         if f.get("status"):
             line += f" ({f['status']})"
         lines.append(line)
-    if len(ranked) > max_findings:
-        lines.append(f"- … {len(ranked) - max_findings} more non-info findings: "
-                     + ", ".join(str(f.get("id")) for f in ranked[max_findings:]))
-    info = [f for f in findings if f.get("severity") == "info"]
+    if rest:
+        lines.append(f"- … {len(rest)} more non-info findings: " + ", ".join(str(f.get("id")) for f in rest))
+    info = [f for f in findings if f.get("severity") == "info" and f not in shown]
     if info:
         lines.append(f"- Info ({len(info)}): " + ", ".join(str(f.get("id")) for f in info))
 
@@ -2512,6 +2676,7 @@ def _collect_issues(data: dict) -> list:
         issue["code"], issue["key"] = finding_code(issue["section"], issue.get("source_issue") or {}, issue["finding"])
         # A data gap is a question, not work: it has nothing to put a cost on.
         issue["traffic"] = attach_traffic(issue, data) if issue["kind"] != "data_gap" else None
+        apply_guard(issue, guard_for(issue, data))
     return issues
 
 
@@ -3252,6 +3417,9 @@ def _finding_card(issue: dict) -> str:
         rows.append(("Traffic at stake", _esc(traffic_text(issue["traffic"]))))
     if issue["fix"]:
         rows.append(("Fix", _esc(issue["fix"])))
+    if issue.get("guard"):
+        g = issue["guard"]
+        rows.append(("Before acting", f'<strong>{_esc(GUARD_LABELS[g["verdict"]])}</strong> · {_esc(g["note"])}'))
     if issue.get("lane"):
         rows.append(("Who", f'{_lane_chip(issue["lane"])} {_esc(issue.get("lane_reason") or "")}'))
     watch = _supplied(source, "leading_indicator", "metric")
@@ -4642,6 +4810,13 @@ def main():
              "as a display-only check and joins its page clicks to every finding (needs Tier 1 credentials)",
     )
     parser.add_argument(
+        "--live-pages",
+        metavar="PATH",
+        help="Pages in paid or live use (a GA4 paid landing-page export, a Google Ads final-URL report, or a "
+             "list of URLs): a fix that would noindex, delete, redirect or consolidate one of them is held for "
+             "a decision",
+    )
+    parser.add_argument(
         "--gsc-pages",
         metavar="PATH",
         help="Page clicks to join to findings without API access: a Search Console Pages CSV export, "
@@ -4663,6 +4838,12 @@ def main():
             parser.error(f"--previous: cannot read {args.previous}: {exc}")
         if not isinstance(previous_summary, dict) or "findings" not in previous_summary:
             parser.error(f"--previous: {args.previous} is not a generate_report.py --json summary")
+    live_pages = None
+    if args.live_pages:
+        try:
+            live_pages = load_live_pages(args.live_pages)
+        except (OSError, ValueError) as exc:
+            parser.error(f"--live-pages: cannot read {args.live_pages}: {exc}")
     page_traffic = None
     if args.gsc_pages:
         try:
@@ -4716,6 +4897,8 @@ def main():
     if page_traffic:
         # An explicit file wins over the property's own page totals.
         data["gsc_traffic"] = traffic_from_pages(page_traffic["pages"], page_traffic["source"], page_traffic["window"])
+    if live_pages:
+        data["live_pages"] = live_pages
     scores = calculate_overall_score(data)
     summary = build_summary(data, scores)
     if previous_summary:

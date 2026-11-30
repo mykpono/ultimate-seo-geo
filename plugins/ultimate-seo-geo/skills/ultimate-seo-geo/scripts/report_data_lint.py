@@ -51,6 +51,20 @@ REC_REQUIRED = ("id", "action", "fixes", "basis", "tier", "owner_role", "lane", 
 ABSENCE = re.compile(r"\b(no|zero|missing|absent|not linked|orphan|unlinked|never links|no hub|without a hub)\b", re.I)
 STRUCTURE_WORDS = re.compile(r"\b(page type|comparison pages?|alternatives pages?|hub|orphan|section|navigation|"
                              r"equity|breadcrumb)\b", re.I)
+# Things inside the company that a site audit cannot see from outside. "No CRM", "no lead
+# scoring", "no content process" written from a crawl is a guess about the client's internals:
+# it belongs in coverage.not_examined or as a question, unless an internal source supports it.
+INTERNALS = re.compile(
+    r"\b(?:CRM|lead[- ]scoring|lead routing|sales (?:team|process|handoff|follow[- ]up)|SDRs?|account executives?|"
+    r"(?:content|editorial|review|approval|publishing|QA|release) (?:process|workflow|calendar|owner|governance)|"
+    r"process(?:es)?|workflows?|playbooks?|runbooks?|governance|roadmap|(?<!crawl )budget|headcount|"
+    r"internal (?:tool|team|dashboard|data|report|wiki|documentation|process)|data warehouse|BI tool|"
+    r"attribution model|offline conversions?|call tracking|conversion import|SLA|style guide|brand guidelines|"
+    r"onboarding process|retention (?:program|team)|customer success)\b", re.I)
+INTERNAL_ABSENCE = re.compile(
+    r"\b(?:no|lacks?|lacking|without|missing|absent|does not have|doesn't have|has no|have no|never (?:set up|built|defined)|"
+    r"nobody owns|no one owns|unowned|"
+    r"not (?:set up|in place|defined|tracked|owned))\b", re.I)
 CWV_NUMBER = re.compile(r"\b(?:LCP|INP|CLS|TTFB|FCP)\b[^\n.;]{0,25}?\d", re.I)
 BACKLINK_NUMBER = re.compile(r"\d[\d,.]*\s*(?:k\s*)?(?:referring domains|backlinks)\b", re.I)
 ID_RE = re.compile(r"^[A-Z]{1,2}\d{1,3}[a-z]?$")
@@ -89,6 +103,39 @@ def words(value) -> int:
     if isinstance(value, dict) and value.get("type") == "ba":
         return words(value.get("now")) + words(value.get("fix"))
     return 0
+
+
+# Fixes that remove, hide or move pages. Kept in step with generate_report.DESTRUCTIVE (a test pins it).
+DESTRUCTIVE = (
+    ("noindex", r"\b(?:add|set|apply|use|put)\s+(?:an?\s+)?(?:meta\s+)?noindex\b"
+                r"|\bnoindex(?:ing)?\s+(?:it|them|the|these|this|thin|duplicate|low)\b"),
+    ("delete", r"\b(?:delete|unpublish|retire|prune|deindex)\b"),
+    ("remove", r"\b(?:remove|take down)\s+(?:the\s+|these\s+|this\s+|thin\s+|duplicate\s+|low[- ]value\s+)?"
+               r"(?:page|pages|post|posts|url|urls|articles?)\b(?!\s+from\s+(?:the\s+)?sitemap)"),
+    ("redirect", r"\b(?:301[- ]?)?redirect\s+(?:it|them|this page|these pages|the page|each (?:page|one)|"
+                 r"the (?:duplicate|thin|old|weaker|losing)\w*)\b"),
+    ("consolidate", r"\b(?:consolidate|merge)\b[^.]{0,60}\b(?:pages?|posts?|articles?|URLs?|into one)\b"),
+    ("410", r"\b(?:return|serve)\s+(?:a\s+)?(?:410|404)\b|\b410 Gone\b"),
+    ("disallow", r"\badd\s+(?:a\s+)?disallow\b|\bdisallow\s+(?:/|the|these|it|them)"),
+)
+_DESTRUCTIVE_RE = [(name, re.compile(pattern, re.I)) for name, pattern in DESTRUCTIVE]
+
+
+def destructive_action(text: str):
+    for name, pattern in _DESTRUCTIVE_RE:
+        if pattern.search(text or ""):
+            return name
+    return None
+
+
+def _internal_absence(text: str):
+    """The phrase that says the company lacks something internal, within one clause, else None."""
+    for clause in re.split(r"[.;:!?]\s|\s[-–—]\s|\bbut\b", text or ""):
+        absent, thing = INTERNAL_ABSENCE.search(clause), INTERNALS.search(clause)
+        if absent and thing and abs(absent.start() - thing.start()) <= 60:
+            a, b = sorted((absent, thing), key=lambda m: m.start())
+            return " ".join(clause[a.start():b.end()].split())
+    return None
 
 
 class Linter:
@@ -183,6 +230,13 @@ class Linter:
             if STRUCTURE_WORDS.search(text) and ABSENCE.search(text) and complete is False:
                 self.error("absence-claim", where, "an absence claim about site structure needs a complete "
                                                    "sitemap or crawl (coverage.graph says the inventory is incomplete)")
+            claim = " ".join(str(f.get(k, "")) for k in ("title", "observation"))
+            if (f.get("kind") != "keep" and f.get("evidence_status") != "internal"
+                    and _internal_absence(claim)):
+                self.warn("internal-absence", where,
+                          f'"{_internal_absence(claim)}" is a claim about the company\'s internals that a site audit '
+                          "cannot see; ask it (coverage.not_examined, or a decision), or cite an internal source "
+                          '(evidence_status "internal")')
             if f.get("evidence_status") == "not_measured" and (CWV_NUMBER.search(text) or BACKLINK_NUMBER.search(text)):
                 self.error("unmeasured-number", where, "Core Web Vitals or backlink numbers with evidence_status not_measured")
 
@@ -241,6 +295,16 @@ class Linter:
             self._enum(where, "horizon", r.get("horizon"), HORIZONS)
             self._enum(where, "track", r.get("track"), TRACKS, required=False)
             self._enum(where, "status", r.get("status"), STATUS, required=False)
+            action = destructive_action(str(r.get("action") or ""))
+            if action and r.get("status") != "dropped":
+                if r.get("tier") == "Free":
+                    self.error("destructive-free", where, f'a recommendation to {action} pages is never tier "Free": '
+                                                          'it needs at least "Gated" (plan, rollback, named approver)')
+                if not r.get("guard"):
+                    self.warn("unguarded-destructive", where,
+                              f'a recommendation to {action} pages needs "guard": what was checked first (paid '
+                              "landing pages, pages in live use, Search Console clicks) and what was found; "
+                              "generate_report.py --live-pages / --gsc-pages does this for its own findings")
             for fid in r.get("fixes") or []:
                 if fid not in finding_ids:
                     self.error("orphan-id", where, f'fixes "{fid}" is not a finding id')

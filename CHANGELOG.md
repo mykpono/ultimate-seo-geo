@@ -1,5 +1,47 @@
 # Changelog
 
+## [1.26.0] - 2026-11-30
+
+A report no longer recommends removing a page without checking who uses it, no longer states as
+fact what it cannot see inside the company, and says which section of a site the sitemap misses.
+Minor per D-020: a new `generate_report.py` option and summary key, a new reconcile key, and new
+lint rules; scores and existing keys are unchanged.
+
+### Added
+- **Guard on destructive fixes.** A finding whose fix would noindex, delete, remove, redirect,
+  consolidate, 410 or disallow pages carries a `guard` in the summary: the action, the pages it
+  names, their Search Console clicks and any paid or live use. `--live-pages FILE` reads the pages
+  in use: a GA4 paid landing-page export, a Google Ads final-URL report, a JSON list or one URL per
+  line (paths match any host). Verdicts:
+  - **blocked**: a named page is in paid or live use. The finding moves to Needs a decision, with
+    the page and its sessions.
+  - **check**: the pages have search clicks. Also Needs a decision.
+  - **clear**: both sources were given and neither knows the pages.
+  - **unchecked**: a source is missing, or the finding names no page. The finding is never left in
+    the Auto lane.
+
+  The HTML finding card shows a "Before acting" row, and the digest adds the guard to the finding's
+  line; a blocked or check finding always gets its full line, even past `--digest-max-findings`. "Remove the noindex", "remove from the sitemap", "remove the Disallow line" and an http to
+  https redirect are not destructive.
+- **Report sources:** a recommendation whose `action` removes, hides or redirects pages needs a
+  `guard` note (what was checked and found; warning `unguarded-destructive`) and is never tier
+  `Free` (error `destructive-free`).
+- **Claims about the company's internals.** `report_data_lint.py` and `report_lint.py` warn
+  (`internal-absence`) on a finding that says the company lacks something a crawl cannot see: a
+  CRM, lead scoring, call tracking, a content or approval process, a roadmap, a budget, an owner.
+  The warning is silenced by `evidence_status: "internal"` in a report source, or by evidence that
+  names an interview, a person or an internal export in a Markdown report.
+- **Sitemap gaps by section.** `sitemap_checker.py --reconcile` adds `sections`: per first path
+  segment, the URLs the sitemap lists, the crawled pages that could be listed, how many of them
+  are unlisted (with examples), listed URLs that are noindex, redirect, canonicalised or erroring,
+  and, after a complete crawl, listed URLs no link reaches. A section with at least 5 unlisted pages
+  that are at least 30% of what was crawled there is one finding, with its pages as examples,
+  phrased as a missing section when the sitemap lists none of it.
+
+### Changed
+- § 2 says what to do with `internal-absence` and with a guarded fix; the report template documents
+  `guard` and the new lint rules; § 26 and the script matrix describe `sections` and `--live-pages`.
+
 ## [1.25.0] - 2026-11-30
 
 A site can now be checked for agreeing with itself. A client who verified an earlier report found
