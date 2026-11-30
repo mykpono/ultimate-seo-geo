@@ -14,6 +14,7 @@ Each major automated check has a **script** you can run alone (usually with `--j
 | AI crawler access through firewalls / CDNs (suspected blocks) | §3, §4 | `ai_bot_access.py` | `python scripts/ai_bot_access.py URL --json` |
 | AI crawler visits in server logs (verified against published IP ranges) | §3, §11 | `ai_bot_logs.py` | `python scripts/ai_bot_logs.py access.log --verify-ips --json` |
 | AI citation rates from repeated runs (95% intervals; no API calls) | §3, §8 | `citation_sampling.py` | `python scripts/citation_sampling.py runs.csv --domain example.com --json` |
+| The site's own pages disagree: every stated number for one claim (connectors, customers, countries…), SOC 2 / HIPAA "certified", Type I vs II, ISO certified vs aligned, prices off the pricing page | §3 | `claim_values.py` | `python scripts/claim_values.py https://example.com --json` (`--urls` for unlinked pages, `--facts brand.json` for false claims and prices; blog and customer stories skipped) |
 | Wrong brand facts in recorded AI answers (year, HQ, founders, prices by segment, ratings, claims) | §3 | `citation_sampling.py` | `python scripts/citation_sampling.py runs.csv --facts references/brand-facts-example.json --json` (needs an `answer` column) |
 | Hidden instructions to AI systems (prompt injection, invisible Unicode) | §3, §4 | `hidden_instructions.py` | `python scripts/hidden_instructions.py URL --json` (a saved HTML file also works) |
 | Security headers | §4 | `security_headers.py` | `python scripts/security_headers.py URL --json` |

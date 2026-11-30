@@ -1,5 +1,41 @@
 # Changelog
 
+## [1.25.0] - 2026-11-30
+
+A site can now be checked for agreeing with itself. A client who verified an earlier report found
+their own site giving five to six answers to "how many sources do you connect?" (the homepage, the
+integrations page, a page title and llms.txt each said something else), and "HIPAA compliant" still
+in llms.txt after the pages were fixed. AI answers quote whichever page they read. Minor per D-020:
+one new script; no output of an existing script changes.
+
+### Added
+- **`claim_values.py URL`** reads the homepage, the pages it links to (pricing, integrations,
+  security, about and customer pages first, up to `--max-pages`, default 30), any `--urls`, and
+  `/llms.txt`, one request at a time, and reports:
+  - **counts** stated more than one way, grouped by what they count (integrations, customers,
+    users, countries, languages, templates, reviews, partners, employees), with one example page per
+    number. A number counts when it carries `+` or "over / more than", or sits in a title, heading,
+    meta description or llms.txt; years, stat-tile labels and customer outcomes ("unified 200+
+    sources", "for 13,000+ employees") are not the site's claim.
+  - **compliance claims that conflict:** "SOC 2 certified" and "HIPAA certified" (neither is a
+    certification; a list ending in "certified" covers each item), "AICPA certified", SOC 2 Type I
+    and Type II on one site, ISO 27001 certified vs aligned, two PCI DSS levels. Every wording found
+    is listed; wording variants alone are not findings.
+  - **prices off the pricing page** that the pricing page does not state. An amount is a price
+    only beside a period (`/month`, per seat) or a pricing word, never beside savings, spend,
+    pipeline or funding ("saved $100K", "$5.6B valuation").
+  - with `--facts` (the brand facts file `citation_sampling.py` reads): a `false_claims` phrase on
+    the site's own pages (high), and prices not in the file's money facts.
+
+  Blog, news and press pages are skipped unless `--include-blog`; single customer stories
+  (`/customers/<name>`, `/case-studies/…`) always are. Every finding carries `examples`
+  (`url`, `excerpt`, `fetched_at`), so `finding_reprobe.py` can re-check it. Markdown, or `--json`.
+  `--polite` / `--delay` for sites that rate-limit.
+
+### Changed
+- § 3 step 8 checks that the site agrees with itself before blaming AI answers for wrong facts.
+  The script matrix and toolbox list `claim_values.py`; the bundled count is 68.
+
 ## [1.24.0] - 2026-11-28
 
 Every finding now says where it was seen and when, and a report can be re-checked against the live

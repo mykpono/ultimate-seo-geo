@@ -212,6 +212,9 @@ python scripts/ga4_audit.py --property 123456789 --event generate_lead --product
 # Demo requests on two rulers: GA4 events vs clean CRM people (CRM export, no API)
 python scripts/conversion_reconcile.py --crm submissions.csv --ga4 ga4-monthly.csv --production-host example.com --compare 2025-06:2025-08,2026-06:2026-08 --json
 
+# Every value the site states for one claim (connector count, compliance wording, prices)
+python scripts/claim_values.py https://example.com --urls https://example.com/integrations --facts brand.json
+
 # Before a report goes out: does each finding still hold on the live site? (exit 1 = correct the copy)
 python scripts/finding_reprobe.py summary.json
 python scripts/finding_reprobe.py report-source.json --max-age-days 3
