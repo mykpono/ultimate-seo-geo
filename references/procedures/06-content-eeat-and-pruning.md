@@ -35,7 +35,7 @@
 3. **Identify the weakest factor** — this is the highest-leverage fix.
 4. **Check word count**: Blog post 1,500+, Service page 800+, Homepage 500+, Product page 300+. These are topical coverage floors, not targets — Google has confirmed word count is NOT a direct ranking factor. A focused 500-word page that thoroughly answers the query outranks a padded 2,000-word page. Cover the topic fully, then stop.
 5. **Check for thin content signals**: copied definitions, no original research, no first-hand examples, no author bio.
-5b. **Rate the main content on Google's four attributes** — effort, originality, talent or skill, accuracy (`references/eeat-framework.md` → Main Content). Name the weakest and what would raise it. If the author cannot be found outside the site, raise it as an open question; never recommend a made-up author or credential.
+5b. **Rate the main content on Google's four attributes** — effort, originality, talent or skill, accuracy (`references/eeat-framework.md` → Main Content). Run `scripts/main_content_attributes.py page.html --url URL` for the evidence in the HTML (0–3 per attribute, plus the claims to fact-check), then read the page and judge: the script counts evidence, it does not rate. Name the weakest and what would raise it. If the author cannot be found outside the site, raise it as an open question; never recommend a made-up author or credential.
 6. **Recommend specific additions** — not "add experience signals," but "add a section with real test results showing [specific outcome] from [specific test]."
 
 **Key insight**: AI can mimic expertise but not fabricate genuine Experience. First-hand signals are the #1 E-E-A-T differentiator post-Dec 2025.

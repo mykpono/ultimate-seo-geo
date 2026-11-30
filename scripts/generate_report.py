@@ -82,7 +82,7 @@ def run_script(script_name: str, args: list, timeout: int = 120) -> dict:
 # on it, so they are marked unmeasured with the status instead.
 PAGE_LEVEL_CHECKS = (
     "onpage", "readability", "article", "schema_validation", "image_seo",
-    "hidden_instructions", "citability", "agent_readability",
+    "hidden_instructions", "citability", "agent_readability", "main_content",
 )
 
 
@@ -1202,6 +1202,7 @@ def collect_data(
         analyses.append(("citability", "citability_checker.py", [html_path]))
         analyses.append(("agent_readability", "agent_readability.py",
                          [html_path, "--url", url] + (["--graph", graph_path] if graph_path else [])))
+        analyses.append(("main_content", "main_content_attributes.py", [html_path, "--url", url]))
 
     def _run_one(item: tuple) -> tuple:
         name, script, args = item
@@ -1689,14 +1690,17 @@ CHECK_GROUP = {
     "local_signals": "local",
     "page_types": "content", "navigation": "links", "architecture": "links",
     "search_performance": "on_page",
-    "ai_snippets": "geo", "agent_readability": "geo",
+    "ai_snippets": "geo", "agent_readability": "geo", "main_content": "content",
     "accessibility": "technical", "best_practices": "technical", "technologies": "technical",
 }
 # Structure checks report findings but carry no score: shown, never weighted.
 # The snippet, agent-readability, Lighthouse accessibility / best-practices and
 # technology checks join them until validated on real audits (v1.14.0 contract).
+# main_content (Google's four rater attributes) is evidence counting, not a
+# rating, and stays display-only for the same reason.
 DISPLAY_ONLY_CHECKS = ("page_types", "navigation", "architecture", "search_performance",
-                       "ai_snippets", "agent_readability", "accessibility", "best_practices", "technologies")
+                       "ai_snippets", "agent_readability", "accessibility", "best_practices", "technologies",
+                       "main_content")
 CONFIDENCE_LABELS = ("Confirmed", "Likely", "Hypothesis")
 
 # Who acts on a finding. The vocabulary is the recommendation register's
@@ -1732,7 +1736,7 @@ CHECK_LANE = {
     "page_types": "Decision",
     "search_performance": "Auto",
     "ai_snippets": "Assisted", "agent_readability": "Auto", "accessibility": "Auto",
-    "best_practices": "Assisted", "technologies": "Auto",
+    "best_practices": "Assisted", "technologies": "Auto", "main_content": "Human",
 }
 # A finding's own words outrank its check's usual lane: a robots.txt edit raised
 # by any check is still high-risk, and no check can create a Wikipedia article.
@@ -2361,6 +2365,7 @@ CHECK_LABELS = {
     "accessibility": "Accessibility (Lighthouse)",
     "best_practices": "Best practices (Lighthouse)",
     "technologies": "Technologies",
+    "main_content": "Main content: effort, originality, skill, accuracy",
 }
 
 _SEVERITY_ORDER = {"critical": 0, "warning": 1, "info": 2, "pass": 3}
@@ -2484,7 +2489,7 @@ def _check_status(key: str, section: dict, score) -> tuple:
         return ("na", "Not applicable")
     if key == "pagespeed" and not section.get("performance_score"):
         return ("deferred", "Not measured")
-    if key == "citability" and section.get("applicable") is False:
+    if key in ("citability", "main_content") and section.get("applicable") is False:
         return ("na", "Not applicable")
     if key == "ai_bot_access":
         if section.get("status") == "inconclusive" or section.get("score") is None:
@@ -3216,6 +3221,34 @@ def _check_panels(data: dict) -> dict:
             + _notice("Browsing agents and screen readers pick controls by their accessible name. Read from raw HTML: "
                       "a name set by script after load is not seen.")
         )
+
+    mc = get("main_content")
+    if mc and not mc.get("error") and mc.get("measured"):
+        if mc.get("applicable") is False:
+            panels["main_content"] = _notice(_esc(mc.get("reason", "")), "info", "Not an article-style page.")
+        else:
+            attrs = mc.get("attributes") or {}
+            rows = []
+            for key in ("effort", "originality", "talent_or_skill", "accuracy"):
+                item = attrs.get(key) or {}
+                rows.append(
+                    f"<tr><td>{_esc(item.get('label', key))}</td>"
+                    f"<td class=\"num\">{_esc(item.get('level', '—'))} of 3</td>"
+                    f"<td>{_esc('; '.join(item.get('found') or []) or '—')}</td>"
+                    f"<td>{_esc('; '.join(item.get('missing') or []) or '—')}</td>"
+                    f"<td>{_esc(item.get('confidence', ''))}</td></tr>")
+            claims = [f"<li>{_esc(c)}</li>" for c in (mc.get("claims_to_verify") or [])]
+            author = mc.get("author") or {}
+            panels["main_content"] = (
+                _kv([("Evidence found", _esc(f"{mc.get('evidence_score')} of {mc.get('evidence_max')}")),
+                     ("Weakest attribute", _esc((attrs.get(mc.get("weakest")) or {}).get("label", "—"))),
+                     ("Named author or reviewer", _esc(author.get("name") or author.get("reviewer") or "None found")),
+                     ("Claims beside a source", _esc(f"{mc.get('claims_sourced', 0)} of {mc.get('claims_total', 0)}"))])
+                + _table(["Attribute", "Evidence", "Found", "Not found", "Confidence"], rows)
+                + (_subhead("Claims a person should fact-check") + f'<ul class="recs">{"".join(claims)}</ul>'
+                   if claims else "")
+                + _notice(_esc(" ".join(mc.get("limits") or [])), "info", "Evidence count, not Google's rating.")
+            )
 
     tech = get("technologies")
     if tech and not tech.get("error"):

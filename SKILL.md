@@ -1,14 +1,14 @@
 ---
 name: ultimate-seo-geo
 description: Audits and optimizes websites for search engine visibility (SEO) and AI search citation (GEO, also called AEO or answer engine optimization), covering technical health, E-E-A-T content scoring, domain authority, structured data, rich results, and entity signals. Use when running SEO audits, diagnosing traffic drops or ranking losses, generating Schema.org JSON-LD, checking Core Web Vitals, crawlability, robots.txt, sitemaps, hreflang, backlinks, planning content strategy or site migrations, fixing indexing issues, or optimizing for AI search: AI Overviews, AI Mode, ChatGPT, and Perplexity. NOT for paid ads (PPC/SEM), social media strategy, email marketing, or general web development unrelated to search.
-version: 1.28.1
+version: 1.29.0
 ---
 
 # Ultimate SEO + GEO — LLM-Agnostic SEO Agent
 
 | Attribute | Details |
 | --- | --- |
-| **Version** | 1.28.1 |
+| **Version** | 1.29.0 |
 | **Updated** | 2026-11-30 |
 | **License** | MIT |
 | **Author** | Myk Pono |
@@ -35,7 +35,7 @@ Read **one** procedure file and at most **two** topical `references/*.md` files 
 | Quick look ("how does my site look?", first call, no time for a crawl) | — | `generate_report.py URL --quick`: prints a digest of the homepage checks. Its number is **not** a Health Score; offer the full audit |
 | Full scored audit | `procedures/02-full-site-audit.md` | `generate_report.py --json summary.json --digest digest.md`, then read `digest.md` |
 | AI citations / GEO | `procedures/03-geo-ai-search.md`, `ai-search-geo.md` | `robots_checker.py`, `entity_checker.py`, `citability_checker.py`, `llms_txt_checker.py` |
-| Content, E-E-A-T, AI-drafted text | `procedures/06-content-eeat-and-pruning.md`, `eeat-framework.md` or `ai-generated-content-artifacts.md` | `article_seo.py`, `readability.py`, `content_quality.py` |
+| Content, E-E-A-T, AI-drafted text | `procedures/06-content-eeat-and-pruning.md`, `eeat-framework.md` or `ai-generated-content-artifacts.md` | `article_seo.py`, `readability.py`, `content_quality.py`, `main_content_attributes.py` |
 | Schema | `procedures/05-schema-structured-data.md`, `schema-types.md` | `validate_schema.py` |
 | Technical / CWV | `procedures/04-technical-seo.md`, `technical-checklist.md` | `pagespeed.py`, `robots_checker.py`, `security_headers.py` |
 | Crawl / indexation | `procedures/11-crawl-indexation.md`, `crawl-indexation.md` | `sitemap_checker.py`, `index_coverage_diff.py`, `canonical_checker.py`, `duplicate_content.py` |
