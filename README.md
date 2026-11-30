@@ -461,12 +461,9 @@ This skill focuses on organic search and AI search visibility. It does not cover
 
 ---
 
-## Credits
+## Author
 
-Built on research, patterns, and prior work from:
-
-- **[Bhanunamikaze/Agentic-SEO-Skill](https://github.com/Bhanunamikaze/Agentic-SEO-Skill)** — SEO analysis toolkit architecture, specialist agent patterns, technical SEO audit framework
-- **[AgriciDaniel/claude-seo](https://github.com/AgriciDaniel/claude-seo)** — GEO platform citation data, DataForSEO integration patterns, AI crawler detection tables, subagent delegation architecture
+Built and maintained by **Myk Pono** — [LinkedIn](https://www.linkedin.com/in/mykolaponomarenko/) · [mykpono.com](https://mykpono.com) · [Lab](https://lab.mykpono.com)
 
 ---
 
