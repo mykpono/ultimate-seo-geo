@@ -1,7 +1,5 @@
 name: Ultimate SEO + GEO audit
-description: >-
-  Audit a URL for technical SEO and AI search readiness, write the digest to the job summary,
-  and fail the build on a score threshold or on critical or warning findings.
+description: Audit a URL for technical SEO and AI search readiness; gate the build on score or findings.
 author: mykpono
 branding:
   icon: search
