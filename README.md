@@ -242,6 +242,8 @@ The repository is also a GitHub Action, [listed on the GitHub Marketplace](https
     fail-under: 70         # optional Health Score threshold
 ```
 
+`@v1` follows the newest verified 1.x release; pin an exact version (as above) to upgrade only when you choose.
+
 | Input | What it does |
 |---|---|
 | `url` | Page or site to audit (required) |

@@ -59,6 +59,24 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: python3 scripts/check_github_release.py --version "${GITHUB_REF_NAME#v}"
 
+      # Users who write `uses: mykpono/ultimate-seo-geo@v1` get every verified 1.x release
+      # without editing their workflows. The major tag moves only after the release above is
+      # verified, and only forward: a patch to an older line never pulls v1 back.
+      - name: Move the major tag (v1) to this release
+        run: |
+          set -euo pipefail
+          TAG="${GITHUB_REF_NAME}"
+          MAJOR="${TAG%%.*}"
+          NEWEST="$(git tag --list "${MAJOR}.*" | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1)"
+          if [ "$NEWEST" != "$TAG" ]; then
+            echo "$TAG is not the newest ${MAJOR}.x release ($NEWEST is); leaving $MAJOR where it is."
+            exit 0
+          fi
+          git tag -f "$MAJOR" "${GITHUB_SHA}"
+          git push -f origin "refs/tags/${MAJOR}"
+          echo "$MAJOR now points at $TAG (${GITHUB_SHA})"
+          echo "Moved **${MAJOR}** to ${TAG}: \`uses: ${GITHUB_REPOSITORY}@${MAJOR}\` now runs this release." >> "$GITHUB_STEP_SUMMARY"
+
       # The GitHub Marketplace listing has no API: a person ticks "Publish this Action to the
       # GitHub Marketplace" on the release and confirms with their passkey. This puts the link
       # to that page where the run ends, so listing a release is one click away.
