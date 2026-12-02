@@ -2694,16 +2694,40 @@ def _ms_text(value) -> str:
     return f"{value / 1000:.2f} s" if value >= 1000 else f"{int(value)} ms"
 
 
+# Failing audits listed per Lighthouse category. A category holds at most a few dozen that
+# can fail, so this shows them all in practice; the cut used to be 15 and hid real failures.
+LIGHTHOUSE_AUDIT_ROWS = 60
+PAGE_FACT_LABELS = (("requests", "Requests"), ("total_bytes", "Page weight"), ("third_parties", "Third-party providers"),
+                    ("long_tasks", "Long tasks"), ("layout_shifts", "Layout shifts"))
+
+
+def page_fact_rows(facts) -> list:
+    """pagespeed.py's "page_facts" as (label, value) rows for the Performance panel."""
+    if not isinstance(facts, dict):
+        return []
+    rows = []
+    for key, label in PAGE_FACT_LABELS:
+        value = facts.get(key)
+        if not isinstance(value, (int, float)):
+            continue
+        rows.append((f"{label} (lab)", _esc(f"{value / 1024:,.0f} KB" if key == "total_bytes" else f"{value:,}")))
+    return rows
+
+
 def _lighthouse_audits_html(block, title: str) -> str:
     """Measured / no-data counts and the failing audits of one Lighthouse category."""
     if not isinstance(block, dict) or not block.get("total"):
         return ""
     rows = [f'<tr><td>{_esc(a.get("title"))}</td><td class="mono small">{_esc(a.get("id"))}</td>'
             f'<td class="n">{_esc(a.get("score"))}</td><td class="n">{_esc(a.get("items") if a.get("items") is not None else "—")}</td>'
-            f'<td class="small">{_esc(a.get("display") or "")}</td></tr>' for a in (block.get("failing") or [])[:15]]
+            f'<td class="small">{_esc(a.get("display") or "")}</td></tr>'
+            for a in (block.get("failing") or [])[:LIGHTHOUSE_AUDIT_ROWS]]
     head = (f'{title} · {block.get("measured", 0)} of {block.get("total", 0)} audits measured, '
             f'{block.get("no_data", 0)} no data')
-    return _subhead(head) + (_table(["Audit", "Id", "Score", "Elements", "Value"], rows) if rows else
+    hidden = len(block.get("failing") or []) - len(rows)
+    more = _notice(f"{hidden} more failing audit{'' if hidden == 1 else 's'} not shown; "
+                   "the JSON summary lists every one.") if hidden > 0 else ""
+    return _subhead(head) + (_table(["Audit", "Id", "Score", "Elements", "Value"], rows) + more if rows else
                              _notice("Every measured audit scored 90 or more.", "good"))
 
 
@@ -3280,7 +3304,7 @@ def _check_panels(data: dict) -> dict:
         + _kv([("Performance", _esc(psi.get("performance_score") or "—")),
                ("LCP", _esc(psi_metric_text(psi, "LCP"))),
                ("INP", _esc(psi_metric_text(psi, "INP"))),
-               ("CLS", _esc(psi_metric_text(psi, "CLS")))] + lab_rows)
+               ("CLS", _esc(psi_metric_text(psi, "CLS")))] + lab_rows + page_fact_rows(psi.get("page_facts")))
         + _lighthouse_audits_html(psi.get("performance_audits"), "Diagnostics below 90")
         + render_recommendations(psi)
     )

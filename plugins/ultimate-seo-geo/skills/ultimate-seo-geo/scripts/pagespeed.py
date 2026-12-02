@@ -83,6 +83,69 @@ def learn_more_link(description: str) -> str:
     return links[-1] if links else ""
 
 
+_MARKDOWN_LINK = re.compile(r"\[([^\]]*)\]\([^)]*\)")
+DESCRIPTION_MAX = 240
+
+
+def plain_description(description: str, limit: int = DESCRIPTION_MAX) -> str:
+    """An audit description as plain text: Markdown links reduced to their text, cut at a word.
+
+    The link itself is kept apart in "learn_more". Cutting the raw text at a fixed
+    length left half a link ("[Learn more](https://deve") in the report.
+    """
+    text = _MARKDOWN_LINK.sub(lambda m: m.group(1), description or "")
+    text = re.sub(r"\s+", " ", text).strip()
+    if len(text) <= limit:
+        return text
+    return text[:limit].rsplit(" ", 1)[0].rstrip(" ,;:.(") + "…"
+
+
+# Performance audits Lighthouse keeps for its own bookkeeping and does not show in its
+# report: raw metrics, screenshots, and audits an insight replaced (max-potential-fid,
+# redirects, server-response-time). Listing them made a retired metric a failing audit.
+_HIDDEN_GROUP = "hidden"
+# Savings a performance audit estimates, in milliseconds. CLS savings are a unitless
+# score, not time, so they are left out.
+_SAVINGS_METRICS = ("FCP", "LCP", "TBT", "INP")
+
+
+def audit_savings_ms(audit: dict) -> int:
+    """The time one performance audit says fixing it would save, 0 when it gives none.
+
+    Older audits state it as details.overallSavingsMs; the insight audits that
+    replaced them state it per metric in metricSavings.
+    """
+    stated = (audit.get("details") or {}).get("overallSavingsMs")
+    per_metric = [v for k, v in (audit.get("metricSavings") or {}).items()
+                  if k in _SAVINGS_METRICS and isinstance(v, (int, float))]
+    values = [v for v in [stated] + per_metric if isinstance(v, (int, float))]
+    return int(round(max(values))) if values else 0
+
+
+def _item_count(audit: dict):
+    items = ((audit or {}).get("details") or {}).get("items")
+    return len(items) if isinstance(items, list) else None
+
+
+def page_facts(audits: dict) -> dict:
+    """Counts Lighthouse reports without scoring them: {requests, long_tasks, third_parties,
+    layout_shifts, total_bytes}, each present only when the response carries it.
+
+    These come from informative audits, which have no pass or fail and so never
+    appear among the failing audits.
+    """
+    facts = {}
+    for key, audit_id in (("requests", "network-requests"), ("long_tasks", "long-tasks"),
+                          ("third_parties", "third-parties-insight"), ("layout_shifts", "layout-shifts")):
+        count = _item_count(audits.get(audit_id))
+        if count is not None:
+            facts[key] = count
+    weight = (audits.get("total-byte-weight") or {}).get("numericValue")
+    if isinstance(weight, (int, float)):
+        facts["total_bytes"] = int(weight)
+    return facts
+
+
 def summarize_category(lighthouse: dict, category: str) -> dict:
     """{score, total, measured, no_data, passed, failing: [...]} for one Lighthouse category.
 
@@ -105,8 +168,8 @@ def summarize_category(lighthouse: dict, category: str) -> dict:
         mode = audit.get("scoreDisplayMode")
         if not audit or mode in _SKIPPED_MODES:
             continue
-        if category == "performance" and ref.get("group") == "metrics":
-            continue  # the metrics are read separately
+        if category == "performance" and ref.get("group") in ("metrics", _HIDDEN_GROUP):
+            continue  # the metrics are read separately; hidden audits are not shown by Lighthouse either
         out["total"] += 1
         score = audit.get("score")
         if mode in _NO_DATA_MODES or score is None:
@@ -124,7 +187,8 @@ def summarize_category(lighthouse: dict, category: str) -> dict:
             "display": audit.get("displayValue", ""),
             "items": len(items) if isinstance(items, list) else None,
             "weight": ref.get("weight", 0),
-            "description": (audit.get("description") or "")[:240],
+            "savings_ms": audit_savings_ms(audit) if category == "performance" else None,
+            "description": plain_description(audit.get("description")),
             # Read from the full description: the link sits at its end, past the cut above.
             "learn_more": learn_more_link(audit.get("description")),
         })
@@ -359,19 +423,25 @@ def parse_response(data: dict, result: dict, requested=CATEGORIES) -> dict:
                     "source": "lab",
                 }
 
-    # Extract opportunities
+    # Extract opportunities: every performance audit that estimates a time saving.
     audits = lighthouse.get("audits", {})
+    not_shown = {ref.get("id") for ref in perf.get("auditRefs") or []
+                 if ref.get("group") in ("metrics", _HIDDEN_GROUP)}
     for audit_id, audit in audits.items():
-        if audit.get("details", {}).get("type") == "opportunity":
-            savings = audit.get("details", {}).get("overallSavingsMs")
-            if savings and savings > 100:
-                result["opportunities"].append({
-                    "title": audit.get("title", audit_id),
-                    "savings_ms": round(savings),
-                    "description": audit.get("description", "")[:200],
-                })
+        if audit_id in not_shown or audit.get("scoreDisplayMode") in _SKIPPED_MODES:
+            continue  # an informative audit repeats the saving of the scored audit beside it
+        savings = audit_savings_ms(audit)
+        if savings > 100:
+            result["opportunities"].append({
+                "id": audit_id,
+                "title": audit.get("title", audit_id),
+                "savings_ms": savings,
+                "description": plain_description(audit.get("description"), 200),
+                "learn_more": learn_more_link(audit.get("description")),
+            })
 
     result["opportunities"].sort(key=lambda x: x["savings_ms"], reverse=True)
+    result["page_facts"] = page_facts(audits)
 
     # Lab-only metrics beside the vitals (never FID).
     result["lab_metrics"] = {}
@@ -400,14 +470,18 @@ def parse_response(data: dict, result: dict, requested=CATEGORIES) -> dict:
         result["category_scores"]["best-practices"] = bp["score"]
 
     # Extract key diagnostics
+    # Lighthouse 13 replaced most of these with insight audits; the old ids stay so a
+    # response from an older Lighthouse still fills the list.
     diagnostic_ids = [
-        "dom-size", "total-byte-weight", "render-blocking-resources",
-        "uses-responsive-images", "uses-webp-images", "font-display",
+        "dom-size-insight", "total-byte-weight", "render-blocking-insight",
+        "image-delivery-insight", "font-display-insight",
+        "dom-size", "render-blocking-resources", "uses-responsive-images", "uses-webp-images", "font-display",
     ]
     for diag_id in diagnostic_ids:
         diag = audits.get(diag_id, {})
         if diag and diag.get("score") is not None and diag["score"] < 1:
             result["diagnostics"].append({
+                "id": diag_id,
                 "title": diag.get("title", diag_id),
                 "score": round(diag["score"] * 100),
                 "display": diag.get("displayValue", ""),
