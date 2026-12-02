@@ -30,6 +30,7 @@ import subprocess
 import sys
 
 import jsonld
+import base64
 import tempfile
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -54,6 +55,30 @@ def _needs_raw_html_disclaimer(env: dict) -> bool:
     p = (env or {}).get("primary", "")
     r = str((env or {}).get("runtime", ""))
     return p in ("Next.js", "Nuxt") or "JavaScript" in r
+
+
+def _mobile_screenshot_path() -> str:
+    """A temp file for mobile_view.py's phone screenshot, which the HTML report embeds."""
+    fd, path = tempfile.mkstemp(prefix="mobile_view_", suffix=".jpg")
+    os.close(fd)
+    return path
+
+
+_SCREENSHOT_MAX_BYTES = 250_000
+
+
+def _inline_screenshot(path) -> str:
+    """The screenshot as a data URI. Empty when the file is missing, empty or too large to embed."""
+    if not path or not isinstance(path, str) or not os.path.isfile(path):
+        return ""
+    try:
+        size = os.path.getsize(path)
+        if not 0 < size <= _SCREENSHOT_MAX_BYTES:
+            return ""
+        with open(path, "rb") as fh:
+            return "data:image/jpeg;base64," + base64.b64encode(fh.read()).decode("ascii")
+    except OSError:
+        return ""
 
 
 def run_script(script_name: str, args: list, timeout: int = 120) -> dict:
@@ -948,7 +973,7 @@ def build_site_graph(url: str, polite: bool = False, delay: float = 0.0) -> str 
 QUICK_SKIPPED_CHECKS = (
     "broken_links", "internal_links", "pagespeed", "link_profile", "duplicate_content",
     "programmatic_seo", "page_types", "navigation", "architecture", "article",
-    "accessibility", "best_practices",
+    "accessibility", "best_practices", "mobile_view",
 )
 QUICK_SKIP_REASON = "skipped by --quick (homepage checks only)"
 
@@ -1173,6 +1198,8 @@ def collect_data(
         # Display-only: snippet controls, technologies (never in CHECK_WEIGHTS)
         ("ai_snippets", "snippet_controls.py", [url] + (["--graph", graph_path] if graph_path else [])),
         ("technologies", "tech_detect.py", [url]),
+        # Display-only: the page in a phone-sized browser. Needs Playwright; unmeasured without it.
+        ("mobile_view", "mobile_view.py", [url, "--screenshot", _mobile_screenshot_path()]),
     ]
     if gsc_property:
         analyses.append(("search_performance", "gsc_insights.py", [gsc_property, "--all"]))
@@ -1692,15 +1719,17 @@ CHECK_GROUP = {
     "search_performance": "on_page",
     "ai_snippets": "geo", "agent_readability": "geo", "main_content": "content",
     "accessibility": "technical", "best_practices": "technical", "technologies": "technical",
+    "mobile_view": "technical",
 }
 # Structure checks report findings but carry no score: shown, never weighted.
 # The snippet, agent-readability, Lighthouse accessibility / best-practices and
 # technology checks join them until validated on real audits (v1.14.0 contract).
 # main_content (Google's four rater attributes) is evidence counting, not a
-# rating, and stays display-only for the same reason.
+# rating, and stays display-only for the same reason. mobile_view (phone-sized
+# render: viewport, overflow, tap targets, text size, parity) joins them in 1.30.0.
 DISPLAY_ONLY_CHECKS = ("page_types", "navigation", "architecture", "search_performance",
                        "ai_snippets", "agent_readability", "accessibility", "best_practices", "technologies",
-                       "main_content")
+                       "main_content", "mobile_view")
 CONFIDENCE_LABELS = ("Confirmed", "Likely", "Hypothesis")
 
 # Who acts on a finding. The vocabulary is the recommendation register's
@@ -1737,6 +1766,7 @@ CHECK_LANE = {
     "search_performance": "Auto",
     "ai_snippets": "Assisted", "agent_readability": "Auto", "accessibility": "Auto",
     "best_practices": "Assisted", "technologies": "Auto", "main_content": "Human",
+    "mobile_view": "Assisted",
 }
 # A finding's own words outrank its check's usual lane: a robots.txt edit raised
 # by any check is still high-risk, and no check can create a Wikipedia article.
@@ -2366,6 +2396,7 @@ CHECK_LABELS = {
     "best_practices": "Best practices (Lighthouse)",
     "technologies": "Technologies",
     "main_content": "Main content: effort, originality, skill, accuracy",
+    "mobile_view": "Mobile view",
 }
 
 _SEVERITY_ORDER = {"critical": 0, "warning": 1, "info": 2, "pass": 3}
@@ -3249,6 +3280,46 @@ def _check_panels(data: dict) -> dict:
                    if claims else "")
                 + _notice(_esc(" ".join(mc.get("limits") or [])), "info", "Evidence count, not Google's rating.")
             )
+
+    mv = get("mobile_view")
+    if mv and not mv.get("error") and mv.get("measured"):
+        page = next((p for p in mv.get("pages") or [] if p.get("measured")), None)
+        if page:
+            vp, of, tt, tx, par = (page.get(k) or {} for k in ("viewport", "overflow", "tap_targets", "text", "parity"))
+            pct = lambda share: f"{round((share or 0) * 100)}%"  # noqa: E731
+            pairs = [
+                ("Viewport meta tag", _esc(vp.get("content") if vp.get("present") else "Missing")),
+                ("Layout width on a 390px screen", _esc(f"{page.get('layout_width')}px")),
+                ("Sideways scroll", _esc(f"Yes, by {of.get('by_px')}px" if of.get("overflows") else "No")),
+                ("Tap targets small and crowded", _esc(f"{tt.get('small_and_crowded', 0)} of {tt.get('total', 0)}")),
+                ("Tap targets under 24px", _esc(tt.get("under_24px", 0))),
+                ("Most text set in", _esc(f"{tx.get('dominant_px')}px" if tx.get("dominant_px") is not None else "—")),
+                ("Text under 12px", _esc(pct(tx.get("share_under_12")))),
+            ]
+            body = _kv(pairs)
+            if par.get("measured"):
+                rows = []
+                for label, key in (("Words in the DOM", "words"), ("Visible words", "visible_words"),
+                                   ("Headings", "headings"), ("Internal links", "internal_links")):
+                    item = par.get(key) or {}
+                    rows.append(f"<tr><td>{_esc(label)}</td><td class=\"num\">{_esc(item.get('mobile'))}</td>"
+                                f"<td class=\"num\">{_esc(item.get('desktop'))}</td></tr>")
+                types = par.get("jsonld_types") or {}
+                rows.append(f"<tr><td>JSON-LD types</td><td class=\"num\">{_esc(len(types.get('mobile') or []))}</td>"
+                            f"<td class=\"num\">{_esc(len(types.get('desktop') or []))}</td></tr>")
+                body += _subhead("Mobile against desktop") + _table(["Measured", "Mobile", "Desktop"], rows)
+                if par.get("seen_once_only"):
+                    body += _notice(_esc("A difference in " + ", ".join(g.replace("_", " ") for g in par["seen_once_only"])
+                                         + " showed on one load and not on the next, so it is not reported."), "info")
+            else:
+                body += _notice(_esc(f"Desktop comparison not measured: {par.get('reason', '')}"), "info")
+            shot = _inline_screenshot(page.get("screenshot"))
+            if shot:
+                body += (_subhead("The page on a phone") +
+                         f'<img src="{shot}" alt="The audited page in a 390 by 844 phone viewport" width="260" '
+                         'style="border:1px solid var(--line-strong);border-radius:12px;max-width:100%;height:auto">')
+            body += _notice(_esc(" ".join(mv.get("limits") or [])), "info", "Shown, not scored.")
+            panels["mobile_view"] = body
 
     tech = get("technologies")
     if tech and not tech.get("error"):

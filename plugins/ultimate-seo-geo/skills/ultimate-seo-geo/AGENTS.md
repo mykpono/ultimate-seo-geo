@@ -2,8 +2,8 @@
 
 | Attribute | Details |
 | --- | --- |
-| **Version** | 1.29.0 |
-| **Updated** | 2026-11-30 |
+| **Version** | 1.30.0 |
+| **Updated** | 2026-12-02 |
 | **License** | MIT |
 | **Author** | Myk Pono |
 | **Homepage** | [lab.mykpono.com](https://lab.mykpono.com) |

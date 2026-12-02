@@ -20,7 +20,7 @@ Measured at 75th percentile (CrUX/PageSpeed Insights). Speed is also a GEO facto
 4. **Check canonical tags** — Run `scripts/canonical_checker.py URL` for single-page validation or `--crawl` for site-wide. Every indexable page needs `<link rel="canonical" href="[absolute-url]">`. Check for www/non-www mismatch, trailing slash inconsistency, and canonical chains.
 5. **Check redirect chains** — Chain >1 hop → collapse to direct redirect.
 6. **Check orphan pages** — Any indexed page with zero internal links. Flag here; fix in § 9.
-7. **Check mobile rendering** — GSC Mobile Usability. Touch targets ≥48×48px, font ≥16px.
+7. **Check mobile rendering** — Run `scripts/mobile_view.py URL` (needs Playwright): viewport meta tag, sideways scroll, tap targets under 48×48px within 8px of another, text under 12px, and mobile/desktop parity (words, headings, internal links, JSON-LD, title, canonical, robots). Google indexes the mobile version only, so a parity gap is the finding that matters for search; tap targets and text size are usability, not ranking signals. Search Console's Mobile Usability report was retired in December 2023.
 8. **Check soft 404s** — Run `scripts/broken_links.py` on key pages; it detects pages returning 200 but showing "not found" in `<title>`. Also check `scripts/sitemap_checker.py` output for soft 404s in sitemap. Fix: return real 404/410 or add genuine content.
 9. **Check for broken internal pages** — Run `scripts/internal_links.py` (now reports 404/5xx pages found during crawl) or `scripts/broken_links.py --crawl` for site-wide broken link scan.
 10. **Check JavaScript rendering** — Compare raw source to rendered DOM. Key content JS-only = invisible to AI bots.

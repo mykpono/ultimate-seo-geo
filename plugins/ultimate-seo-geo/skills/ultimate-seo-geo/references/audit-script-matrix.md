@@ -36,6 +36,7 @@ Each major automated check has a **script** you can run alone (usually with `--j
 | Anchor text per destination (in-content links only; vague anchors) | §9 | `internal_links.py` | `python scripts/internal_links.py URL --graph site_graph.json --json` (graph from `site_graph.py URL --out site_graph.json`) |
 | Core Web Vitals (PSI), plus Lighthouse accessibility and best-practices from the same call (failing audits, audits measured / no data) | §4 | `pagespeed.py` | `python scripts/pagespeed.py URL --strategy mobile --json` (`--categories performance` for vitals only) |
 | Technologies: CMS, framework, analytics, tag manager, hosting, CDN (raw HTML and headers; no match is never a finding) | §4, §2 | `tech_detect.py` | `python scripts/tech_detect.py URL --json` |
+| Mobile view: viewport meta tag, sideways scroll, small crowded tap targets, small text, mobile/desktop parity (rendered at 390x844 and 1366x768); display-only | §4 | `mobile_view.py` | `python scripts/mobile_view.py URL --json` (`--screenshot phone.jpg`, `--no-parity`; needs Playwright, falls back to installed Chrome) |
 | Entity / Wikidata | §3 | `entity_checker.py` | `python scripts/entity_checker.py URL --json` |
 | Citability and structure (prose walls, paragraph length, headings, lead; article pages) | §3 | `citability_checker.py` | `python scripts/citability_checker.py --url URL --json` (or a saved HTML file) |
 | Link equity / graph / orphans (complete crawls only; otherwise `inconclusive`) | §9, §11 | `link_profile.py` | `python scripts/link_profile.py URL --json` |

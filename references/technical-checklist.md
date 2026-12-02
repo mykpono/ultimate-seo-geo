@@ -169,6 +169,8 @@ Each metric has distinct causes and fixes. Diagnose first, then apply the most i
 
 **Mobile-first indexing is 100% complete as of July 5, 2024.** Google now crawls ALL websites exclusively with the mobile Googlebot user-agent.
 
+Measure these with `scripts/mobile_view.py URL` (Playwright; display-only in the report).
+
 - [ ] Responsive design with viewport meta tag
 - [ ] Touch targets ≥ 48×48px with 8px spacing
 - [ ] Base font size ≥ 16px
