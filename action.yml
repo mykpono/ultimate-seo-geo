@@ -43,6 +43,10 @@ inputs:
     description: Also write an HTML report (report.html in output-dir). Not with quick
     required: false
     default: 'false'
+  mobile-view:
+    description: Install a browser so the mobile view check can run (false to skip). Not with quick
+    required: false
+    default: 'true'
   annotations:
     description: Print critical and warning findings as GitHub annotations
     required: false
@@ -90,6 +94,31 @@ runs:
     - name: Install audit dependencies
       shell: bash
       run: python -m pip install --quiet --disable-pip-version-check -r "$GITHUB_ACTION_PATH/requirements.txt"
+
+    # The mobile view check renders the page in a browser. GitHub's own runners ship Google
+    # Chrome, which Playwright can drive, so only the Python package is installed there;
+    # elsewhere Playwright's Chromium is downloaded. A failure here never fails the build:
+    # the check then reads Not measured in the report.
+    - name: Install the browser for the mobile view check
+      shell: bash
+      env:
+        SEO_QUICK: ${{ inputs.quick }}
+        SEO_MOBILE_VIEW: ${{ inputs.mobile-view }}
+      run: |
+        if [ "$SEO_QUICK" = "true" ] || [ "$SEO_MOBILE_VIEW" = "false" ]; then
+          echo "Mobile view check skipped."
+          exit 0
+        fi
+        if ! python -m pip install --quiet --disable-pip-version-check "playwright>=1.40,<2"; then
+          echo "::warning::Playwright could not be installed; the mobile view check will read Not measured."
+          exit 0
+        fi
+        if [ -x /opt/google/chrome/chrome ] || [ -d "/Applications/Google Chrome.app" ] \
+           || [ -x "/c/Program Files/Google/Chrome/Application/chrome.exe" ]; then
+          echo "Using the runner's Google Chrome."
+        elif ! python -m playwright install --with-deps chromium; then
+          echo "::warning::No browser could be installed; the mobile view check will read Not measured."
+        fi
 
     # Inputs reach the script as environment variables, never pasted into the shell.
     - name: Run the audit
