@@ -2146,6 +2146,7 @@ def _summary_finding(issue: dict) -> dict:
         "guard": issue.get("guard"),
         "reach": issue.get("reach"),
         "reach_hint": issue.get("reach_hint"),
+        "learn_more": issue.get("learn_more"),
     }
 
 
@@ -2706,6 +2707,20 @@ def _lighthouse_audits_html(block, title: str) -> str:
                              _notice("Every measured audit scored 90 or more.", "good"))
 
 
+def certificate_text(cert) -> str:
+    """security_headers.py's "certificate" block in one line for the Security panel."""
+    if not isinstance(cert, dict) or not cert.get("measured"):
+        return "Not measured"
+    if cert.get("valid") is False:
+        return f"Rejected by browsers: {cert.get('error') or 'verification failed'}"
+    if not cert.get("expires"):
+        return "Valid"
+    days = cert.get("days_left")
+    left = f" ({days} day{'' if days == 1 else 's'} left)" if isinstance(days, int) else ""
+    issuer = f", issued by {cert['issuer']}" if cert.get("issuer") else ""
+    return f"Valid until {cert['expires']}{left}{issuer}"
+
+
 def psi_metric_text(psi: dict, name: str) -> str:
     """One Core Web Vital from pagespeed.py's "metrics" as "2,340 ms (good, field)", else "—".
 
@@ -2822,6 +2837,55 @@ LAYOUT_FINDING_TYPES = ("nav_link_broken", "nav_link_redirect", "footer_link_dum
 LAYOUT_HINT = "In the shared header or footer layout: fixing it once fixes every page."
 
 
+# Where to read more about each check: the primary documentation for what it measures.
+# A script's own "learn_more" on a finding wins (Lighthouse audits carry one each).
+SECTION_LEARN_MORE = {
+    "robots": "https://developers.google.com/search/docs/crawling-indexing/robots/intro",
+    "ai_search_access": "https://developers.google.com/search/docs/fundamentals/ai-optimization-guide",
+    "ai_bot_access": "https://developers.google.com/search/docs/fundamentals/ai-optimization-guide",
+    "ai_snippets": "https://developers.google.com/search/docs/crawling-indexing/robots-meta-tag",
+    "citability": "https://developers.google.com/search/docs/fundamentals/ai-optimization-guide",
+    "agent_readability": "https://developer.chrome.com/docs/lighthouse/agentic-browsing/accessibility-for-agents",
+    "sitemap": "https://developers.google.com/search/docs/crawling-indexing/sitemaps/overview",
+    "canonical": "https://developers.google.com/search/docs/crawling-indexing/consolidate-duplicate-urls",
+    "duplicate_content": "https://developers.google.com/search/docs/crawling-indexing/consolidate-duplicate-urls",
+    "redirects": "https://developers.google.com/search/docs/crawling-indexing/301-redirects",
+    "broken_links": "https://developers.google.com/search/docs/crawling-indexing/links-crawlable",
+    "internal_links": "https://developers.google.com/search/docs/crawling-indexing/links-crawlable",
+    "navigation": "https://developers.google.com/search/docs/appearance/structured-data/breadcrumb",
+    "hreflang": "https://developers.google.com/search/docs/specialty/international/localized-versions",
+    "schema_validation": "https://developers.google.com/search/docs/appearance/structured-data/intro-structured-data",
+    "entity": "https://developers.google.com/search/docs/appearance/structured-data/organization",
+    "local_signals": "https://developers.google.com/search/docs/appearance/structured-data/local-business",
+    "article": "https://developers.google.com/search/docs/appearance/structured-data/article",
+    "onpage": "https://developers.google.com/search/docs/appearance/title-link",
+    "image_seo": "https://developers.google.com/search/docs/appearance/google-images",
+    "content_quality": "https://developers.google.com/search/docs/fundamentals/creating-helpful-content",
+    "main_content": "https://developers.google.com/search/docs/fundamentals/creating-helpful-content",
+    "readability": "https://developers.google.com/search/docs/fundamentals/creating-helpful-content",
+    "programmatic_seo": "https://developers.google.com/search/docs/essentials/spam-policies",
+    "social": "https://ogp.me/",
+    "security": "https://owasp.org/projects/secure-headers-project",
+    "pagespeed": "https://web.dev/articles/vitals",
+    "accessibility": "https://web.dev/learn/accessibility",
+    "best_practices": "https://developer.chrome.com/docs/lighthouse/overview",
+    "mobile_view": "https://developers.google.com/search/docs/crawling-indexing/mobile/mobile-sites-mobile-first-indexing",
+    "indexnow_probe": "https://www.indexnow.org/documentation",
+    "llms_txt": "https://llmstxt.org/",
+}
+
+
+def finding_learn_more(issue: dict, section: str):
+    """The documentation link for one finding: the script's own, else the check's, else None.
+
+    Only an https link is passed on: the value lands in an href.
+    """
+    own = issue.get("learn_more") if isinstance(issue, dict) else None
+    if isinstance(own, str) and own.startswith("https://") and not re.search(r"[\s\"'<>]", own):
+        return own
+    return SECTION_LEARN_MORE.get(section)
+
+
 def finding_reach(issue: dict, section: str) -> tuple:
     """("sitewide" | "whole_site" | None, hint) for one script finding.
 
@@ -2870,6 +2934,7 @@ def _collect_issues(data: dict) -> list:
                     "source_issue": issue,
                     "reach": reach,
                     "reach_hint": reach_hint,
+                    "learn_more": finding_learn_more(issue, section_name),
                     "examples": finding_examples(issue, section_name, data),
                     **({"severity_capped_from": capped_from} if capped_from else {}),
                     **_recommendation_metadata(issue, section_name),
@@ -2881,6 +2946,7 @@ def _collect_issues(data: dict) -> list:
                 issues.append({"text": text, "finding": text, "fix": "", "severity": _SEVERITY_LEVEL[canonical],
                                "canonical_severity": canonical, "section": section_name,
                                "reach": reach, "reach_hint": reach_hint,
+                               "learn_more": finding_learn_more({}, section_name),
                                "examples": finding_examples({}, section_name, data)})
     issues.sort(key=lambda x: SEVERITY_SCALE.index(x["canonical_severity"]))
     for number, issue in enumerate(issues, 1):
@@ -3106,7 +3172,8 @@ def _check_panels(data: dict) -> dict:
         for h, d in missing.items()
     ]
     panels["security"] = (
-        _kv([("HTTPS", _yes_no(sec.get("https"))), ("Present", _esc(len(present))), ("Missing", _esc(len(missing)))])
+        _kv([("HTTPS", _yes_no(sec.get("https"))), ("Present", _esc(len(present))), ("Missing", _esc(len(missing))),
+             ("Certificate", _esc(certificate_text(sec.get("certificate"))))])
         + (_table(["Header", "Status", "Value or description"], header_rows) if header_rows else "")
     )
 
@@ -3142,15 +3209,25 @@ def _check_panels(data: dict) -> dict:
             f'<tr><td>{kind}</td><td class="num">{_esc(link.get("status") or link.get("error", "?"))}</td>'
             f'<td class="url">{_clip(link.get("url", ""), 110)}</td><td>{_clip(link.get("anchor_text", ""), 60)}</td></tr>'
         )
+    bl_images = bl.get("images") if isinstance(bl.get("images"), dict) else {}
+    image_rows = [
+        f'<tr><td class="num">{_esc(image.get("status") or "unreachable")}</td>'
+        f'<td class="url">{_clip(image.get("url", ""), 110)}</td><td>{_clip(image.get("anchor_text", ""), 60)}</td></tr>'
+        for image in (bl_images.get("broken") or [])[:20]
+    ]
     panels["broken_links"] = (
         _kv([("Links checked", _esc(bl_summary.get("total", 0))),
              ("Healthy", _esc(bl_summary.get("healthy", 0))),
              ("Broken", _esc(bl_summary.get("broken", 0))),
              ("Soft 404s", _esc(bl_summary.get("soft_404s", 0))),
              ("Redirected", _esc(bl_summary.get("redirected", 0))),
-             ("Timeouts", _esc(bl_summary.get("timeout", 0)))])
+             ("Timeouts", _esc(bl_summary.get("timeout", 0))),
+             ("Images checked", _esc(bl_images.get("checked", 0))),
+             ("Broken images", _esc(len(bl_images.get("broken") or [])))])
         + (_table(["Type", "Status", "URL", "Anchor"], link_rows) if link_rows
            else _notice("No broken links found."))
+        + (_subhead("Images that fail to load (shown, not scored)")
+           + _table(["Status", "Image", "Alt text"], image_rows) if image_rows else "")
     )
 
     il = get("internal_links")
@@ -3767,6 +3844,10 @@ def _finding_card(issue: dict) -> str:
         rows.append(("Fix", _esc(issue["fix"])))
     if issue.get("reach_hint"):
         rows.append(("Where", f'<strong>{_esc(REACH_LABELS.get(issue.get("reach"), ""))}</strong> · {_esc(issue["reach_hint"])}'))
+    if issue.get("learn_more"):
+        link = issue["learn_more"]
+        rows.append(("Learn more", f'<a href="{_esc(link)}" target="_blank" rel="noopener noreferrer">'
+                                   f'{_esc(link.split("://", 1)[-1].rstrip("/"))}</a>'))
     if issue.get("guard"):
         g = issue["guard"]
         rows.append(("Before acting", f'<strong>{_esc(GUARD_LABELS[g["verdict"]])}</strong> · {_esc(g["note"])}'))

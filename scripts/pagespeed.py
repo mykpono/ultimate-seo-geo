@@ -19,6 +19,7 @@ Usage:
 import argparse
 import json
 import os
+import re
 import sys
 import time
 
@@ -71,6 +72,17 @@ BEST_PRACTICE_SEVERITY = {"is-on-https": "high", "geolocation-on-start": "medium
                           "paste-preventing-inputs": "medium", "doctype": "medium", "charset": "medium"}
 
 
+# Lighthouse ends most audit descriptions with its own documentation link:
+# "... [Learn more about X](https://developer.chrome.com/...)."
+_LEARN_MORE_LINK = re.compile(r"\[[^\]]*\]\((https://[^)\s]+)\)")
+
+
+def learn_more_link(description: str) -> str:
+    """The documentation link in a Lighthouse audit description (the last one), else ""."""
+    links = _LEARN_MORE_LINK.findall(description or "")
+    return links[-1] if links else ""
+
+
 def summarize_category(lighthouse: dict, category: str) -> dict:
     """{score, total, measured, no_data, passed, failing: [...]} for one Lighthouse category.
 
@@ -113,6 +125,8 @@ def summarize_category(lighthouse: dict, category: str) -> dict:
             "items": len(items) if isinstance(items, list) else None,
             "weight": ref.get("weight", 0),
             "description": (audit.get("description") or "")[:240],
+            # Read from the full description: the link sits at its end, past the cut above.
+            "learn_more": learn_more_link(audit.get("description")),
         })
     out["failing"].sort(key=lambda a: (-(a["weight"] or 0), a["score"]))
     return out
@@ -139,6 +153,7 @@ def _accessibility_issues(summary: dict, url: str) -> list:
             "leading_indicator": "Lighthouse accessibility score on the next run.",
             "lane": "Auto",
             "url": url,
+            "learn_more": audit.get("learn_more") or "",
             "tags": ["accessibility"] + (["ai-agents"] if names else []),
         })
     return issues
@@ -163,6 +178,7 @@ def _best_practice_issues(summary: dict, url: str) -> list:
             "leading_indicator": "Lighthouse best-practices score on the next run.",
             "lane": "Assisted",
             "url": url,
+            "learn_more": audit.get("learn_more") or "",
             "tags": ["best-practices"],
         })
     return issues

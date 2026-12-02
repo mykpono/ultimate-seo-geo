@@ -138,6 +138,7 @@ Each metric has distinct causes and fixes. Diagnose first, then apply the most i
 - [ ] Soft 404s addressed — run `scripts/broken_links.py` to detect pages returning HTTP 200 but showing "not found" in title (also check GSC Coverage: "Crawled - currently not indexed")
 - [ ] No search result URLs in sitemap or index — URLs with `?q=`, `?search=`, `{search_term_string}` must have noindex and be excluded from sitemap
 - [ ] No template/placeholder URLs in sitemap — URLs containing `{variable}` patterns removed
+- [ ] Images load — `scripts/broken_links.py` requests each `<img>` and lists the ones answering 404 / 410 or on an unreachable host (shown, not scored)
 - [ ] Site-wide broken internal link scan — run `scripts/broken_links.py --crawl` or `scripts/internal_links.py` to find internal pages returning 404/5xx
 
 **Hreflang** (multi-language/region sites)
@@ -146,7 +147,7 @@ Each metric has distinct causes and fixes. Diagnose first, then apply the most i
 
 ### 3. Security
 
-- [ ] HTTPS enforced with valid SSL certificate
+- [ ] HTTPS enforced with valid SSL certificate — `scripts/security_headers.py` reads the certificate: rejected by browsers, or within 14 days of expiry with renewal overdue
 - [ ] No mixed content warnings (HTTP resources on HTTPS page)
 - [ ] HSTS header present
 - [ ] Security headers present:

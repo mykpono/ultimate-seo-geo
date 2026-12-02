@@ -5,6 +5,10 @@ Check security headers relevant to SEO trust signals.
 Validates HTTPS, HSTS, CSP, X-Frame-Options, X-Content-Type-Options,
 Referrer-Policy, and Permissions-Policy.
 
+Also reads the site's TLS certificate (the "certificate" block): whether browsers
+accept it, when it expires and who issued it. Certificate findings are shown,
+not scored: "score" is the HTTPS and header score it always was.
+
 Usage:
     python security_headers.py https://example.com
     python security_headers.py https://example.com --json
@@ -12,7 +16,10 @@ Usage:
 
 import argparse
 import json
+import socket
+import ssl
 import sys
+from datetime import datetime, timezone
 from urllib.parse import urlparse
 
 try:
@@ -20,6 +27,20 @@ try:
 except ImportError:
     print("Error: requests library required. Install with: pip install requests")
     sys.exit(1)
+
+try:
+    import certifi
+except ImportError:  # requests ships with certifi; without it the system store is used
+    certifi = None
+
+from url_safety import validate_url
+
+# A certificate this close to expiry, with under a third of its lifetime left, has
+# missed its renewal. Automated issuers renew at about a third remaining, so the
+# second test keeps short-lived certificates (six days, 45 days) from always tripping.
+CERT_EXPIRY_WARN_DAYS = 14
+CERT_RENEWAL_FRACTION = 1 / 3
+CERT_LEARN_MORE = "https://web.dev/articles/why-https-matters"
 
 
 SECURITY_HEADERS = {
@@ -74,7 +95,91 @@ def _issue(code: str, severity: str, finding: str, fix: str, evidence: str = "")
     return issue
 
 
-def check_security_headers(url: str, timeout: int = 15) -> dict:
+def _cert_time(text):
+    """A certificate's notBefore / notAfter ("Feb 13 12:00:00 2027 GMT") as aware UTC, else None."""
+    try:
+        return datetime.fromtimestamp(ssl.cert_time_to_seconds(text), tz=timezone.utc)
+    except (TypeError, ValueError):
+        return None
+
+
+def _name(parts) -> str:
+    """organizationName (else commonName) from a certificate's issuer or subject tuple."""
+    flat = {k: v for rdn in parts or () for k, v in rdn}
+    return flat.get("organizationName") or flat.get("commonName") or ""
+
+
+def _fetch_certificate(host: str, port: int, timeout: int) -> dict:
+    """The verified peer certificate, as ssl.getpeercert() returns it. Raises on any failure."""
+    context = ssl.create_default_context(cafile=certifi.where() if certifi else None)
+    with socket.create_connection((host, port), timeout=timeout) as sock:
+        with context.wrap_socket(sock, server_hostname=host) as tls:
+            return tls.getpeercert()
+
+
+def check_certificate(host: str, port: int = 443, timeout: int = 10, now=None, fetch=_fetch_certificate) -> dict:
+    """{measured, valid, expires, days_left, issuer, error, issues} for one host's TLS certificate.
+
+    valid is True when the handshake verifies against the public roots and the
+    host name; False when verification fails (expired, wrong host, self-signed,
+    incomplete chain); None when the host could not be reached on the port, which
+    says nothing about the certificate.
+    """
+    out = {"host": host, "measured": False, "valid": None, "expires": None, "not_before": None,
+           "days_left": None, "issuer": "", "error": None, "issues": []}
+    safety = validate_url(f"https://{host}:{port}/")
+    if not safety.ok:
+        out["error"] = f"URL safety check failed: {safety.reason}"
+        return out
+    try:
+        cert = fetch(host, port, timeout)
+    except ssl.SSLCertVerificationError as e:
+        reason = getattr(e, "verify_message", "") or str(e)
+        out.update(measured=True, valid=False, error=reason)
+        out["issues"].append({
+            "code": "certificate-invalid", "severity": "critical",
+            "finding": f"Browsers reject the TLS certificate for {host}",
+            "evidence": f"TLS handshake with {host}:{port} failed verification: {reason}",
+            "impact": "Browsers show a full-page security warning instead of the site, and crawlers stop fetching it.",
+            "fix": "Renew or reissue the certificate so it is unexpired, covers this host name and includes "
+                   "the full chain, and turn on automatic renewal.",
+            "confidence": "Confirmed",
+            "falsifiability": f"Wrong if https://{host}/ opens in a browser with no certificate warning.",
+            "learn_more": CERT_LEARN_MORE,
+        })
+        return out
+    except (ssl.SSLError, OSError) as e:
+        out["error"] = f"Could not read the certificate: {e}"[:200]
+        return out
+
+    now = now or datetime.now(timezone.utc)
+    expires, starts = _cert_time(cert.get("notAfter")), _cert_time(cert.get("notBefore"))
+    out.update(measured=True, valid=True, issuer=_name(cert.get("issuer")))
+    if not expires:
+        return out
+    out["expires"] = expires.strftime("%Y-%m-%d")
+    out["not_before"] = starts.strftime("%Y-%m-%d") if starts else None
+    left = (expires - now).total_seconds() / 86400
+    out["days_left"] = int(left)
+    lifetime = (expires - starts).total_seconds() / 86400 if starts else 0
+    overdue = not lifetime or left / lifetime < CERT_RENEWAL_FRACTION
+    if left <= CERT_EXPIRY_WARN_DAYS and overdue:
+        days = max(out["days_left"], 0)
+        out["issues"].append({
+            "code": "certificate-expiring", "severity": "medium",
+            "finding": f"The TLS certificate for {host} expires in {days} day{'' if days == 1 else 's'}",
+            "evidence": f"Certificate for {host} issued by {out['issuer'] or 'an unnamed issuer'}, "
+                        f"valid until {out['expires']}.",
+            "impact": "Once it expires, browsers show a full-page security warning instead of the site.",
+            "fix": "Renew the certificate now and check why automatic renewal did not run.",
+            "confidence": "Confirmed",
+            "falsifiability": "Wrong if the certificate is renewed before that date.",
+            "learn_more": CERT_LEARN_MORE,
+        })
+    return out
+
+
+def check_security_headers(url: str, timeout: int = 15, certificate: bool = True) -> dict:
     """
     Check security headers for a URL.
 
@@ -101,6 +206,13 @@ def check_security_headers(url: str, timeout: int = 15) -> dict:
         "recommendations": [],
         "error": None,
     }
+
+    # Read before the page request: an invalid certificate makes that request fail. The
+    # check then still ends in "error" (unmeasured, as before), with the certificate
+    # finding saying why.
+    if certificate and parsed.scheme == "https" and parsed.hostname:
+        result["certificate"] = check_certificate(parsed.hostname, parsed.port or 443, min(timeout, 10))
+        result["issues"].extend(result["certificate"].pop("issues"))
 
     try:
         resp = requests.get(url, timeout=timeout, headers={
@@ -181,9 +293,10 @@ def main():
     parser = argparse.ArgumentParser(description="Check security headers for SEO")
     parser.add_argument("url", help="URL to check")
     parser.add_argument("--json", "-j", action="store_true", help="Output as JSON")
+    parser.add_argument("--no-certificate", action="store_true", help="Skip the TLS certificate check")
 
     args = parser.parse_args()
-    result = check_security_headers(args.url)
+    result = check_security_headers(args.url, certificate=not args.no_certificate)
 
     if args.json:
         print(json.dumps(result, indent=2))
@@ -200,6 +313,14 @@ def main():
     https_icon = "✅" if result["https"] else "🔴"
     print(f"{https_icon} HTTPS: {'Yes' if result['https'] else 'No'}")
     print(f"Security Score: {result['score']}/100")
+    cert = result.get("certificate") or {}
+    if cert.get("valid"):
+        print(f"✅ Certificate: valid until {cert.get('expires')} ({cert.get('days_left')} days), "
+              f"issued by {cert.get('issuer') or 'unknown'}")
+    elif cert.get("valid") is False:
+        print(f"🔴 Certificate: rejected ({cert.get('error')})")
+    elif cert:
+        print(f"ℹ️ Certificate: not read ({cert.get('error')})")
 
     if result["headers_present"]:
         print(f"\n✅ Present ({len(result['headers_present'])}):")

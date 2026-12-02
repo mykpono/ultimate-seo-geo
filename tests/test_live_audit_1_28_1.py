@@ -150,6 +150,30 @@ def test_a_lazy_candidate_picked_after_unsized_decorative_images_is_high_not_cri
     assert finding["severity"] == "high" and "inferred" in finding["evidence"] and finding["confidence"] == "Likely"
 
 
+LOGO_STRIP = "".join(f'<img alt="Customer {i}" src="data:image/png;base64,AAAA" width="140" height="40" loading="lazy">'
+                     for i in range(14))
+
+
+def test_a_lazy_image_after_a_long_logo_strip_is_a_hypothesis_not_a_critical_lcp_finding():
+    """A text hero, two logo strips, then a card image 800px down: the LCP element is text."""
+    html = f'<main><h1>Marketing automation</h1>{LOGO_STRIP}<img alt="A speaker on stage" src="/card.png" loading="lazy"></main>'
+    img, basis = _lcp(html)
+    assert img["src"] == "/card.png" and basis == "first-after-many"
+    result = image_checker.analyze_html(html, SITE)
+    (finding,) = _lazy_findings(html)
+    assert finding["severity"] == "warning" and finding["confidence"] == "Hypothesis"
+    assert "14 images come before it" in finding["evidence"]
+    assert not any("fetchpriority" in i["finding"] or i["finding"].startswith("LCP") for i in result["issues"])
+    assert result["lcp_srcset"] is None
+    assert gr.finding_code("image_seo", finding, finding["finding"]) == gr.finding_code(
+        "image_seo", {}, 'First <img> has loading="lazy" — this delays the LCP element.')
+
+
+def test_a_priority_hint_still_wins_after_a_long_logo_strip():
+    img, basis = _lcp(f'{LOGO_STRIP}<img alt="Hero" src="/hero.jpg" fetchpriority="high">')
+    assert img["src"] == "/hero.jpg" and basis == "fetchpriority"
+
+
 def test_a_lazy_first_content_image_is_still_critical():
     (finding,) = _lazy_findings('<main><img alt="A weld seam" src="/hero.jpg" loading="lazy"></main>')
     assert finding["severity"] == "critical" and finding["finding"].startswith("LCP candidate")
