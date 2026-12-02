@@ -24,6 +24,18 @@ new checks and a new finding field. The Health Score and its weights are unchang
   audit's own description; other findings use the primary documentation for their check
   (`SECTION_LEARN_MORE` in `generate_report.py`). Six checks have no link and show none.
 
+### Fixed
+- **A false Critical "lazy LCP image" on a page with a text hero.** On one live site the first
+  large `<img>` is the 15th in the document, 800px down the page under a text hero and two logo
+  strips, and the LCP element is text. `image_checker.py` now treats a first large image with
+  eight or more `<img>` before it as a weak guess (`first-after-many`): its `loading="lazy"`
+  finding is medium with confidence Hypothesis, says how many images come before it, and asks to
+  confirm the LCP element with PageSpeed. The `fetchpriority` and LCP `srcset` findings are not
+  raised for it, and `lcp_srcset` is `null`. An image marked with `fetchpriority="high"` or a
+  preload is still the candidate wherever it sits, and a lazy first content image is still
+  Critical. A page with eight or more small icons ahead of a real lazy hero image now gets the
+  medium finding, not the Critical one.
+
 ### Limits
 - Both new checks are shown, not scored. The security score still counts HTTPS and headers
   only, and broken images never enter the broken-link tally the score reads.
