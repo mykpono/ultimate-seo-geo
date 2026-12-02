@@ -1,5 +1,39 @@
 # Changelog
 
+## [1.32.0] - 2026-12-02
+
+Two new checks inside existing scripts, and a documentation link on findings. Minor per D-020:
+new checks and a new finding field. The Health Score and its weights are unchanged.
+
+### Added
+- **TLS certificate check (`security_headers.py`).** Reads the site's certificate and reports it
+  in a new `certificate` block: whether browsers accept it, the expiry date, days left and the
+  issuer. Two findings:
+  - `certificate-invalid` (critical) when verification fails: expired, wrong host name,
+    self-signed or an incomplete chain. The finding quotes the reason.
+  - `certificate-expiring` (medium) when 14 days or fewer remain and under a third of the
+    certificate's lifetime is left, which means automatic renewal did not run. The lifetime test
+    keeps short-lived certificates from tripping it while renewal is on schedule.
+  The Security panel shows the certificate line. `--no-certificate` skips the check.
+- **Broken images (`broken_links.py`).** Requests each `<img>` on the page, including lazy-load
+  (`data-src`) and `srcset` sources, and lists the ones that fail to load under a new `images`
+  block, with a `broken-images` finding (medium). Works in `--crawl` mode too. `--no-images`
+  skips it. Up to 60 images are checked per page; the rest are counted as `skipped`.
+- **Learn more link on findings.** Each finding in the JSON summary has a `learn_more` field and
+  the finding card shows it as a link. A Lighthouse finding uses the documentation link from the
+  audit's own description; other findings use the primary documentation for their check
+  (`SECTION_LEARN_MORE` in `generate_report.py`). Six checks have no link and show none.
+
+### Limits
+- Both new checks are shown, not scored. The security score still counts HTTPS and headers
+  only, and broken images never enter the broken-link tally the score reads.
+- An image counts as broken only on 404, 410 or an unreachable host, and a 404 or 410 from a HEAD request is
+  confirmed with a GET. A refusal, a 5xx or a timeout is listed as `unverified`, not broken.
+- Images set in CSS (`background-image`) and `<picture><source>` alternatives are not requested.
+- A site whose certificate browsers reject still ends the security check in `error`, as before;
+  the certificate finding now says why.
+- The certificate is read for the host in the audited URL, on port 443 or the URL's own port.
+
 ## [1.31.0] - 2026-12-02
 
 The GitHub Action now runs the mobile view check. Minor per D-020: a new Action input. The

@@ -21,14 +21,14 @@ Each major automated check has a **script** you can run alone (usually with `--j
 | Readable by AI agents: buttons, links and form fields with no accessible name | §3 | `agent_readability.py` | `python scripts/agent_readability.py page.html --url URL --json` (`--graph site_graph.json` for every crawled page) |
 | Main content: evidence for Google's four rater attributes (effort, originality, talent or skill, accuracy) on one article-style page; display-only | §6 | `main_content_attributes.py` | `python scripts/main_content_attributes.py page.html --url URL --json` |
 | Hidden instructions to AI systems (prompt injection, invisible Unicode) | §3, §4 | `hidden_instructions.py` | `python scripts/hidden_instructions.py URL --json` (a saved HTML file also works) |
-| Security headers | §4 | `security_headers.py` | `python scripts/security_headers.py URL --json` |
+| Security headers and TLS certificate | §4 | `security_headers.py` | `python scripts/security_headers.py URL --json` |
 | Open Graph / Twitter | §4 | `social_meta.py` | `python scripts/social_meta.py URL --json` |
 | Redirect chains | §4, §20 | `redirect_checker.py` | `python scripts/redirect_checker.py URL --json` |
 | llms.txt (non-Google engines; Google ignores it) | §3 | `llms_txt_checker.py` | `python scripts/llms_txt_checker.py URL --json` |
 | llms.txt links vs sitemap (stale / dead links; informational) | §3 | `llms_txt_checker.py` | `python scripts/llms_txt_checker.py URL --check-sitemap --json` |
 | Preferred sources opt-in (publishers) | §3 | `preferred_sources_checker.py` | `python scripts/preferred_sources_checker.py URL --json` |
 | GSC generative-AI impressions (manual CSV) | §10 | `gsc_ai_import.py` | `python scripts/gsc_ai_import.py export.csv --json` |
-| Broken links (single page) | §9 | `broken_links.py` | `python scripts/broken_links.py URL --json` |
+| Broken links and images (single page) | §9 | `broken_links.py` | `python scripts/broken_links.py URL --json` |
 | Broken links (site-wide) | §9, §11 | `broken_links.py` | `python scripts/broken_links.py URL --crawl --depth 2 --json` |
 | Site-wide redirects from the site's own links (hops, loops, error endings; ranked by linking pages, nav links flagged) | §11, §20 | `redirect_checker.py` | `python scripts/redirect_checker.py --graph site_graph.json --json` (`--max-checks N`) |
 | Internal links / redirects | §9, §11 | `internal_links.py` | `python scripts/internal_links.py URL --depth 1 --json` |

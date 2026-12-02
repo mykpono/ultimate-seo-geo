@@ -5,6 +5,10 @@ Check for broken links on a web page (or across an entire site).
 Crawls all links (internal + external) on a page, checks HTTP status.
 Reports broken (4xx/5xx), redirected (3xx), soft 404s, and timeout links.
 
+Also requests each <img> on the page and reports the ones that fail to load
+(404, 410 or an unreachable host) under "images". Broken images are a separate
+tally: they are not counted in "broken" or "summary". --no-images skips them.
+
 Usage:
     python broken_links.py https://example.com
     python broken_links.py https://example.com --json
@@ -70,6 +74,107 @@ def extract_links(html: str, base_url: str) -> list:
         })
 
     return links
+
+
+IMAGE_LEARN_MORE = "https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/img"
+# Images checked per page: a gallery page can hold hundreds, and each is one request.
+MAX_IMAGES_PER_PAGE = 60
+
+
+def _srcset_first(value: str) -> str:
+    """The first URL of a srcset ("a.jpg 1x, b.jpg 2x" -> "a.jpg")."""
+    first = (value or "").strip().split(",")[0].strip()
+    return first.split()[0] if first else ""
+
+
+def extract_images(html: str, base_url: str) -> list:
+    """Every image the page asks a browser to load: <img src>, else its lazy-load or srcset URL.
+
+    data: URIs and empty sources are skipped: there is nothing to request.
+    """
+    soup = BeautifulSoup(html, "html.parser")
+    images, seen = [], set()
+    for tag in soup.find_all("img"):
+        src = (tag.get("src") or "").strip()
+        if not src or src.startswith("data:"):
+            # Lazy-loaded: the real address sits in a data attribute or the srcset.
+            src = ((tag.get("data-src") or tag.get("data-lazy-src") or "").strip()
+                   or _srcset_first(tag.get("srcset") or tag.get("data-srcset") or ""))
+        if not src or src.startswith(("data:", "blob:", "javascript:", "about:")):
+            continue
+        absolute = urljoin(base_url, src)
+        if urlparse(absolute).scheme not in ("http", "https") or absolute in seen:
+            continue
+        seen.add(absolute)
+        images.append({
+            "url": absolute,
+            "anchor_text": (tag.get("alt") or "").strip()[:80],
+            "is_internal": urlparse(absolute).netloc == urlparse(base_url).netloc,
+        })
+    return images
+
+
+def is_broken_image(result: dict) -> bool:
+    """Gone for certain: the address answers 404 or 410, or the host cannot be reached.
+
+    Anything else (a refusal, a 5xx, a timeout) may be the server turning a
+    crawler away, so it is left unverified instead of called broken.
+    """
+    return result.get("status") in (404, 410) or result.get("error") == "connection_failed"
+
+
+def _check_image(image: dict, timeout: int) -> dict:
+    """One image's status. A HEAD that says 404 or 410 is confirmed with a GET: some image
+    services answer HEAD wrongly, and a browser only ever sends GET."""
+    result = check_link(image, timeout, detect_soft_404=False)
+    if result.get("status") in (404, 410):
+        try:
+            resp = requests.get(image["url"], timeout=timeout, headers=HEADERS,
+                                allow_redirects=True, verify=False, stream=True)
+            result["status"] = resp.status_code
+            resp.close()
+        except requests.exceptions.RequestException:
+            result["status"], result["error"] = None, "unconfirmed"
+    return result
+
+
+def check_images(images: list, timeout: int = 10, max_workers: int = 10, found_on: str = "") -> dict:
+    """{checked, broken, unverified, skipped} for a page's images. Shown in the report, never scored."""
+    out = {"checked": 0, "broken": [], "unverified": [], "skipped": max(0, len(images) - MAX_IMAGES_PER_PAGE)}
+    batch = images[:MAX_IMAGES_PER_PAGE]
+    if not batch:
+        return out
+    with ThreadPoolExecutor(max_workers=max_workers) as executor:
+        results = list(executor.map(lambda image: _check_image(image, timeout), batch))
+    for result in results:
+        out["checked"] += 1
+        if found_on:
+            result["found_on"] = found_on
+        if is_broken_image(result):
+            out["broken"].append(result)
+        elif result.get("error") or (result.get("status") or 0) >= 400:
+            out["unverified"].append(result)
+    return out
+
+
+def _broken_image_issue(broken: list, pages: int = 1) -> dict:
+    def describe(image):
+        status = f"HTTP {image['status']}" if image.get("status") else "host unreachable"
+        where = f" on {image['found_on']}" if image.get("found_on") and pages > 1 else ""
+        return f"{image['url']} -> {status}{where}"
+    scope = f" across {pages} pages" if pages > 1 else ""
+    return {
+        "code": "broken-images",
+        "severity": "medium",
+        "lane": "Auto",
+        "finding": f"{len(broken)} image{'' if len(broken) == 1 else 's'} fail to load{scope}",
+        "evidence": _examples(broken, describe),
+        "impact": "Each leaves a visible gap on the page, and an image that does not load cannot rank in image search.",
+        "fix": "Correct each image's address or restore the file; remove the tag if the image is gone for good.",
+        "confidence": "Confirmed",
+        "falsifiability": "Wrong if the image shows in a browser: some image hosts answer crawlers differently.",
+        "learn_more": IMAGE_LEARN_MORE,
+    }
 
 
 def is_redirect_chain(link_result: dict) -> bool:
@@ -234,7 +339,7 @@ def check_link(link: dict, timeout: int = 10, detect_soft_404: bool = True) -> d
 
 
 def check_broken_links(url: str, internal_only: bool = False,
-                       max_workers: int = 10, timeout: int = 10) -> dict:
+                       max_workers: int = 10, timeout: int = 10, images: bool = True) -> dict:
     """
     Check all links on a page for broken links.
 
@@ -258,6 +363,7 @@ def check_broken_links(url: str, internal_only: bool = False,
         "soft_404s": [],
         "healthy": 0,
         "summary": {},
+        "images": {"checked": 0, "broken": [], "unverified": [], "skipped": 0},
         "issues": [],
         "error": None,
     }
@@ -277,6 +383,12 @@ def check_broken_links(url: str, internal_only: bool = False,
         links = [l for l in links if l["is_internal"]]
 
     result["total_links"] = len(links)
+
+    # Images are a separate tally: they never enter "broken" or "summary", which the score reads.
+    if images:
+        result["images"] = check_images(extract_images(html, url), timeout, max_workers)
+        if result["images"]["broken"]:
+            result["issues"].append(_broken_image_issue(result["images"]["broken"]))
 
     if not links:
         # Usually a JavaScript-rendered page: the raw HTML holds no anchors to check.
@@ -349,7 +461,7 @@ def check_broken_links(url: str, internal_only: bool = False,
 
 def crawl_broken_links(start_url: str, max_depth: int = 2, max_pages: int = 50,
                        internal_only: bool = True, max_workers: int = 8,
-                       timeout: int = 10) -> dict:
+                       timeout: int = 10, images: bool = True) -> dict:
     """
     Multi-page broken link scan: BFS-crawl the site and check all
     discovered links across multiple pages.
@@ -368,10 +480,12 @@ def crawl_broken_links(start_url: str, max_depth: int = 2, max_pages: int = 50,
         "timeout": [],
         "refused": [],
         "summary": {},
+        "images": {"checked": 0, "broken": [], "unverified": [], "skipped": 0},
         "issues": [],
         "error": None,
     }
 
+    checked_images = set()
     visited_pages = set()
     checked_links = set()
     queue = [(start_url, 0)]
@@ -401,6 +515,15 @@ def crawl_broken_links(start_url: str, max_depth: int = 2, max_pages: int = 50,
         links = extract_links(html, resp.url)
         if internal_only:
             links = [l for l in links if l["is_internal"]]
+
+        if images:
+            new_images = [i for i in extract_images(html, resp.url) if i["url"] not in checked_images]
+            checked_images.update(i["url"] for i in new_images)
+            page_images = check_images(new_images, timeout, max_workers, found_on=page_url)
+            for key in ("broken", "unverified"):
+                result["images"][key].extend(page_images[key])
+            result["images"]["checked"] += page_images["checked"]
+            result["images"]["skipped"] += page_images["skipped"]
 
         new_links = [l for l in links if l["url"] not in checked_links]
         for l in new_links:
@@ -469,6 +592,8 @@ def crawl_broken_links(start_url: str, max_depth: int = 2, max_pages: int = 50,
         "refused": len(all_refused),
     }
 
+    if result["images"]["broken"]:
+        result["issues"].append(_broken_image_issue(result["images"]["broken"], len(visited_pages)))
     if unique_broken:
         result["issues"].append(_broken_issue(
             unique_broken, f"{len(unique_broken)} unique broken link target(s) found across {len(visited_pages)} pages"))
@@ -501,6 +626,8 @@ def main():
                         help="Concurrent workers (default: 10)")
     parser.add_argument("--timeout", "-t", type=int, default=10,
                         help="Per-link timeout in seconds (default: 10)")
+    parser.add_argument("--no-images", action="store_true",
+                        help="Skip the broken-image check (links only)")
 
     args = parser.parse_args()
 
@@ -508,11 +635,12 @@ def main():
         result = crawl_broken_links(
             args.url, max_depth=args.depth, max_pages=args.max_pages,
             internal_only=args.internal_only, max_workers=args.workers,
-            timeout=args.timeout,
+            timeout=args.timeout, images=not args.no_images,
         )
     else:
         result = check_broken_links(args.url, internal_only=args.internal_only,
-                                    max_workers=args.workers, timeout=args.timeout)
+                                    max_workers=args.workers, timeout=args.timeout,
+                                    images=not args.no_images)
 
     if args.json:
         print(json.dumps(result, indent=2, default=str))
@@ -548,6 +676,13 @@ def main():
             if link.get("linked_from"):
                 for src in link["linked_from"][:3]:
                     print(f"         ← linked from {src}")
+
+    images = result.get("images") or {}
+    if images.get("checked"):
+        print(f"\nImages checked: {images['checked']} | Broken: {len(images['broken'])} | "
+              f"Not verified: {len(images['unverified'])}")
+        for image in images["broken"]:
+            print(f"  [{image.get('status') or 'unreachable'}] {image['url']}")
 
     if result.get("soft_404s"):
         print(f"\n⚠️ Soft 404s:")

@@ -105,7 +105,8 @@ def test_summary_contract():
                       "url_source": "audited_url"}],
         "guard": None,
         "reach": "whole_site",
-        "reach_hint": "Whole site: one setting in the server, CDN or a root file covers every page."}
+        "reach_hint": "Whole site: one setting in the server, CDN or a root file covers every page.",
+        "learn_more": "https://owasp.org/projects/secure-headers-project"}
     assert summary["findings"][1]["severity"] == "medium" and summary["findings"][1]["level"] == "warning"
     json.dumps(summary)  # serialisable as-is
 
