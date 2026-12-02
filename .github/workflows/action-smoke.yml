@@ -6,6 +6,7 @@ on:
       - 'action.yml'
       - 'scripts/github_action.py'
       - 'scripts/generate_report.py'
+      - 'scripts/mobile_view.py'
       - 'requirements.txt'
       - '.github/workflows/action-smoke.yml'
   workflow_dispatch:
@@ -41,3 +42,25 @@ jobs:
           case "$SCORE" in *"not a Health Score"*) ;; *) echo "quick score is not labelled"; exit 1 ;; esac
           grep -q "Quick check:" "$DIGEST"
           python -c "import json,sys; assert json.load(open(sys.argv[1]))['scope'] == 'quick'" "$SUMMARY"
+
+  mobile-view:
+    name: Run the action (full audit, mobile view measured)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Audit example.com through the action
+        id: seo
+        uses: ./
+        with:
+          url: https://example.com/
+          annotations: false
+
+      # The check needs a browser on the runner: a missing one must show here, not as a
+      # silent "Not measured" in every user's report.
+      - name: Check the mobile view check ran in a browser
+        shell: bash
+        env:
+          SUMMARY: ${{ steps.seo.outputs.summary-path }}
+        run: |
+          python -c "import json,sys; s=json.load(open(sys.argv[1])); assert 'mobile_view' in s['sections_run'], s['sections_run']" "$SUMMARY"

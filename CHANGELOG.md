@@ -1,5 +1,25 @@
 # Changelog
 
+## [1.31.0] - 2026-12-02
+
+The GitHub Action now runs the mobile view check. Minor per D-020: a new Action input. The
+Health Score and its weights are unchanged.
+
+### Added
+- **The Action installs a browser for `mobile_view.py`.** A new step installs the Playwright
+  package and uses the runner's Google Chrome, which GitHub's own runners ship; where there is
+  none it downloads Playwright's Chromium. Before this the check read Not measured in every
+  Action run.
+- **`mobile-view` input** (default `true`). Set it to `false` to skip the install. `quick: true`
+  skips it as well, because a quick check does not run the mobile view check.
+- **Smoke test.** `action-smoke.yml` runs a full audit through the Action and fails when the
+  mobile view check did not run in a browser.
+
+### Limits
+- The install is best-effort: when the package or the browser cannot be installed the step
+  prints a warning and the build carries on, with the check Not measured.
+- `mobile-view: false` skips the install only. On a self-hosted runner that already has
+  Playwright and a browser, the check still runs.
 ## [1.30.0] - 2026-12-02
 
 One new display-only check. Minor per D-020: a new script and a new report panel. The Health

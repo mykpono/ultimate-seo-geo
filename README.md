@@ -2,7 +2,7 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![AGENTS.md](https://img.shields.io/badge/AGENTS.md-compatible-blue)](https://agents.md)
-[![Version](https://img.shields.io/badge/version-1.30.0-green.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.31.0-green.svg)](CHANGELOG.md)
 [![LLM-Agnostic](https://img.shields.io/badge/LLM--Agnostic-7%2B%20platforms-purple.svg)](#platform-compatibility)
 [![GitHub Marketplace](https://img.shields.io/badge/Marketplace-Ultimate%20SEO%20%2B%20GEO%20audit-blue?logo=github)](https://github.com/marketplace/actions/ultimate-seo-geo-audit)
 
@@ -235,7 +235,7 @@ Each finding carries a severity, a lane (Auto: safe to apply without sign-off; A
 The repository is also a GitHub Action, [listed on the GitHub Marketplace](https://github.com/marketplace/actions/ultimate-seo-geo-audit). It runs the audit, writes the digest to the job summary, prints findings as annotations, and fails the build on a score threshold or on critical findings:
 
 ```yaml
-- uses: mykpono/ultimate-seo-geo@v1.30.0
+- uses: mykpono/ultimate-seo-geo@v1.31.0
   with:
     url: https://staging.example.com/
     fail-on: critical      # or warning
@@ -253,6 +253,7 @@ The repository is also a GitHub Action, [listed on the GitHub Marketplace](https
 | `polite`, `delay` | For sites that rate-limit: one request at a time, with a crawl delay |
 | `previous` | Last run's `summary.json`; the digest then shows what changed |
 | `report` | Also write `report.html` |
+| `mobile-view` | `true` (default) installs Playwright so the mobile view check runs: it drives the runner's Google Chrome, or downloads Chromium where there is none. `false` skips the install. Skipped with `quick` |
 
 Outputs: `score`, `result` (pass, fail, inconclusive, not set), `summary-path`, `digest-path`, `report-path`, `exit-code`. Two ready-to-copy workflows:
 

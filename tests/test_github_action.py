@@ -229,7 +229,7 @@ def test_no_expression_is_pasted_into_a_shell(path):
 def test_the_run_line_reader_sees_single_and_block_scripts():
     text = "steps:\n  - run: echo ${{ inputs.a }}\n  - name: b\n    run: |\n      cp x y\n      echo ${{ github.x }}\n    env:\n      A: 1\n"
     assert run_lines(text) == ["echo ${{ inputs.a }}", "      cp x y", "      echo ${{ github.x }}"]
-    assert len(run_lines(ACTION)) == 2
+    assert len([line for line in run_lines(ACTION) if line.strip().startswith("python ")]) == 2
 
 
 def test_every_input_reaches_the_script_and_every_variable_is_an_input():
@@ -239,6 +239,19 @@ def test_every_input_reaches_the_script_and_every_variable_is_an_input():
     assert "url" in inputs and "python-version" in inputs
     assert set(env.values()) == set(inputs) - {"python-version"}
     assert read <= set(env), f"script reads variables the action never sets: {read - set(env)}"
+
+
+def test_the_browser_step_can_be_skipped_and_never_fails_the_build():
+    """mobile_view.py needs a browser; installing one is best-effort and off for quick runs."""
+    step = ACTION.split("- name: Install the browser for the mobile view check")[1].split("- name: Run the audit")[0]
+    assert "SEO_QUICK: ${{ inputs.quick }}" in step and "SEO_MOBILE_VIEW: ${{ inputs.mobile-view }}" in step
+    assert '[ "$SEO_QUICK" = "true" ] || [ "$SEO_MOBILE_VIEW" = "false" ]' in step
+    assert '"playwright>=1.40,<2"' in step and "playwright install --with-deps chromium" in step
+    # Every failure path warns and carries on: no bare install command can end the job.
+    assert step.count("::warning::") == 2 and "exit 1" not in step
+    assert re.search(r"^  mobile-view:\n    description: .+\n    required: false\n    default: 'true'", ACTION, re.M)
+    smoke = SMOKE.read_text(encoding="utf-8")
+    assert "'mobile_view' in s['sections_run']" in smoke and "scripts/mobile_view.py" in smoke
 
 
 def test_the_action_outputs_are_the_ones_the_script_writes():
