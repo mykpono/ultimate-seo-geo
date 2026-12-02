@@ -1,5 +1,40 @@
 # Changelog
 
+## [1.32.1] - 2026-12-02
+
+Fixes to how `pagespeed.py` reads a current PageSpeed response. Patch per D-020: defect fixes
+with additive output keys. The Health Score and its weights are unchanged.
+
+### Fixed
+- **Diagnostics were nearly always empty.** The list looked for audit ids that Lighthouse 13
+  renamed (`render-blocking-resources`, `uses-responsive-images`, `uses-webp-images`,
+  `font-display`, `dom-size`). It now reads the insight audits that replaced them
+  (`render-blocking-insight`, `image-delivery-insight`, `font-display-insight`,
+  `dom-size-insight`) and keeps the old ids for responses from an older Lighthouse.
+- **Opportunities missed the insight audits.** Savings were read only from
+  `details.overallSavingsMs`; the insight audits state them per metric in `metricSavings`.
+  Both are read now, and each opportunity carries its audit `id` and `learn_more` link.
+- **Retired and bookkeeping audits were listed as failing.** Audits in Lighthouse's `hidden`
+  group, which its own report does not show, were counted in the performance audits. That put
+  Max Potential First Input Delay, a retired metric, in the failing list. They are left out;
+  Time to Interactive is still read as a lab metric.
+- **Audit descriptions ended mid-link.** Descriptions were cut at 240 characters, which could
+  leave half a Markdown link in the text. Links are now reduced to their text and the cut falls
+  on a word; the link itself stays in `learn_more`.
+- **The report hid failing audits past the 15th.** Each Lighthouse category now lists up to 60,
+  with a note when more exist.
+
+### Added
+- **`page_facts`** in `pagespeed.py` output and the Performance panel: requests, page weight,
+  third-party providers, long tasks and layout shifts. These come from informative audits, which
+  have no pass or fail and so never appeared among the failing audits.
+
+### Limits
+- Checked against the sample result in Lighthouse 13.7.0's own repository and offline tests,
+  not against a live PageSpeed response: the keyless quota was exhausted and no
+  `PAGESPEED_API_KEY` was set.
+- An audit whose only saving is layout shift (a unitless score) is not listed as a time saving.
+
 ## [1.32.0] - 2026-12-02
 
 Two new checks inside existing scripts, and a documentation link on findings. Minor per D-020:
