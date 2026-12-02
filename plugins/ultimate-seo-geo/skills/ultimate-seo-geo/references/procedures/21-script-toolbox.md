@@ -88,7 +88,7 @@ Runs the bundled analysis pipeline (see §2): URL-based scripts, homepage HTML f
 
 **Fix with AI:** `--fix-prompt fix.md` (or `-`) writes one Markdown brief for a coding agent: the Auto lane to fix and re-check, the Assisted lane to draft for approval, the rest for context. The HTML masthead links to the same Auto-lane prompt.
 
-**Shown, not scored (1.27.0):** five display-only checks run in the same pass and never move the Health Score: *Usable in AI answers* (`snippet_controls.py`), *Readable by AI agents* (`agent_readability.py`), *Accessibility* and *Best practices* (Lighthouse categories from the `pagespeed.py` call; unmeasured when PageSpeed fails) and *Technologies* (`tech_detect.py`; its host or CDN is named in header fixes, e.g. `vercel.json`). The report also shows a letter grade and "N of M checks measured" per category, and an *Issues found* strip: findings per check that ran, zeros included. Since 1.29.0 a sixth, *Main content* (`main_content_attributes.py`), counts evidence for Google's four rater attributes on the audited page; a homepage or thin page reads Not applicable.
+**Shown, not scored (1.27.0):** five display-only checks run in the same pass and never move the Health Score: *Usable in AI answers* (`snippet_controls.py`), *Readable by AI agents* (`agent_readability.py`), *Accessibility* and *Best practices* (Lighthouse categories from the `pagespeed.py` call; unmeasured when PageSpeed fails) and *Technologies* (`tech_detect.py`; its host or CDN is named in header fixes, e.g. `vercel.json`). The report also shows a letter grade and "N of M checks measured" per category, and an *Issues found* strip: findings per check that ran, zeros included. Since 1.29.0 a sixth, *Main content* (`main_content_attributes.py`), counts evidence for Google's four rater attributes on the audited page; a homepage or thin page reads Not applicable. Since 1.30.0 a seventh, *Mobile view* (`mobile_view.py`), renders the audited page at a phone viewport and reports the viewport tag, sideways scroll, small crowded tap targets, small text and mobile/desktop parity, with a phone screenshot in the HTML report; without Playwright it reads Not measured, and `--quick` skips it.
 
 **White-label:** `--prepared-for "Client"`, `--prepared-by "Agency"` fill the masthead; `--accent "#B83F00"` sets the accent colour. Nothing else in the design changes per brand.
 
@@ -126,7 +126,7 @@ python scripts/generate_report.py https://staging.example.com --format none --js
     | Field | Meaning |
     |---|---|
     | `id` | `F01`, `F02`, … in severity order; matches the HTML report |
-    | `severity` | On `severity_scale`. A script's older `warning` is read as `medium`. A display-only check (`page_types`, `navigation`, `architecture`, `search_performance`, `ai_snippets`, `agent_readability`, `accessibility`, `best_practices`, `technologies`, `main_content`) is capped at `medium`, so an unweighted check never reaches the `critical` level a CI gate acts on |
+    | `severity` | On `severity_scale`. A script's older `warning` is read as `medium`. A display-only check (`page_types`, `navigation`, `architecture`, `search_performance`, `ai_snippets`, `agent_readability`, `accessibility`, `best_practices`, `technologies`, `main_content`, `mobile_view`) is capped at `medium`, so an unweighted check never reaches the `critical` level a CI gate acts on |
     | `severity_capped_from` | The script's own severity when that cap lowered it (`critical` or `high`), else `null` |
     | `level` | `critical` / `warning` / `info`: the bucket `--fail-on`, annotations and the HTML use. `high` → `critical`, `medium` → `warning`, `low` → `info` |
     | `section`, `group` | The check that raised it, and its report category |
@@ -224,6 +224,9 @@ python scripts/snippet_controls.py https://example.com --graph site_graph.json -
 # Buttons, links and form fields AI agents cannot identify; site technologies
 python scripts/agent_readability.py page.html --url https://example.com --json
 python scripts/tech_detect.py https://example.com --json
+
+# The page in a phone-sized browser, compared with desktop (needs Playwright)
+python scripts/mobile_view.py https://example.com --json
 
 # Evidence for Google's four main-content attributes on one article, guide, review or tool page
 python scripts/main_content_attributes.py page.html --url https://example.com/guide --json

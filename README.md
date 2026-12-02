@@ -2,7 +2,7 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![AGENTS.md](https://img.shields.io/badge/AGENTS.md-compatible-blue)](https://agents.md)
-[![Version](https://img.shields.io/badge/version-1.29.0-green.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.30.0-green.svg)](CHANGELOG.md)
 [![LLM-Agnostic](https://img.shields.io/badge/LLM--Agnostic-7%2B%20platforms-purple.svg)](#platform-compatibility)
 [![GitHub Marketplace](https://img.shields.io/badge/Marketplace-Ultimate%20SEO%20%2B%20GEO%20audit-blue?logo=github)](https://github.com/marketplace/actions/ultimate-seo-geo-audit)
 
@@ -235,7 +235,7 @@ Each finding carries a severity, a lane (Auto: safe to apply without sign-off; A
 The repository is also a GitHub Action, [listed on the GitHub Marketplace](https://github.com/marketplace/actions/ultimate-seo-geo-audit). It runs the audit, writes the digest to the job summary, prints findings as annotations, and fails the build on a score threshold or on critical findings:
 
 ```yaml
-- uses: mykpono/ultimate-seo-geo@v1.29.0
+- uses: mykpono/ultimate-seo-geo@v1.30.0
   with:
     url: https://staging.example.com/
     fail-on: critical      # or warning
@@ -375,6 +375,7 @@ In CI, `--format none --json seo-summary.json --fail-under 70 --fail-on critical
 | `snippet_controls.py` | Robots directives that keep pages out of snippets and AI answers (`nosnippet`, `max-snippet`, `data-nosnippet`, `noarchive`, `X-Robots-Tag`) |
 | `agent_readability.py` | Buttons, links and form fields AI agents and screen readers cannot identify |
 | `tech_detect.py` | CMS, framework, analytics, tag manager, hosting and CDN, so fixes name the platform |
+| `mobile_view.py` | The page in a phone-sized browser: viewport tag, sideways scroll, small crowded tap targets, small text, and what the mobile version lacks against desktop; shown, not scored (needs Playwright) |
 | `main_content_attributes.py` | Evidence for Google's four main-content attributes (effort, originality, talent or skill, accuracy) on one page; shown, not scored |
 | `hreflang_checker.py` | All 8 hreflang rules + bidirectional return tags |
 | `internal_links.py` | Link graph, orphan pages, anchor text, crawl depth |

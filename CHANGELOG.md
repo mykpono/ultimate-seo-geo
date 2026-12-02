@@ -1,5 +1,39 @@
 # Changelog
 
+## [1.30.0] - 2026-12-02
+
+One new display-only check. Minor per D-020: a new script and a new report panel. The Health
+Score and its weights are unchanged.
+
+### Added
+- **Mobile view (`mobile_view.py`).** Renders a page in Chromium at a phone viewport (390x844,
+  touch, mobile user agent) and reports what a raw-HTML crawl cannot see:
+  - *Viewport meta tag*: missing, a fixed width, or zoom blocked.
+  - *Sideways scroll*: how many pixels wider than the screen, and the element that sticks out.
+  - *Tap targets*: links, buttons and fields under 48px that sit within 8px of another target.
+    A link inside a sentence, footnote markers included, is exempt.
+  - *Text size*: the share of visible text under 12px, and the size most text is set in.
+  - *Mobile/desktop parity*: a second render at 1366x768 with a desktop user agent, compared on
+    words in the DOM, headings, internal links, JSON-LD types, title, canonical and robots meta.
+    A difference is reported only when a second pair of loads shows it again.
+  - `--screenshot FILE` saves the phone view as a JPEG; `--no-parity` skips the desktop render.
+- **Report panel and findings.** `generate_report.py` runs the check on the audited page and shows
+  the measurements, the mobile/desktop table and the phone screenshot under Technical. Findings
+  are capped at Medium like every display-only check. `--quick` skips it.
+
+### Changed
+- `procedures/04-technical-seo.md` step 7 names the script instead of Search Console's Mobile
+  Usability report, which Google retired in December 2023.
+
+### Limits, stated in the output
+- Needs Playwright. It uses Playwright's Chromium, or the installed Google Chrome when that
+  download is missing; with neither the check reads Not measured, never a pass.
+- One phone size in Chromium. Safari on iOS and other screen sizes can differ.
+- Content that appears after a tap, a scroll or a consent choice is not seen.
+- Tap targets and text size are usability facts, not ranking signals. Parity is the part that
+  bears on indexing, because Google indexes the mobile version only.
+- Without a device-width viewport, sizes are in desktop pixels, so only the viewport finding is
+  raised.
 ## [1.29.0] - 2026-11-30
 
 One new display-only check. Minor per D-020: a new script and a new report panel. The Health
