@@ -57,6 +57,32 @@ def _needs_raw_html_disclaimer(env: dict) -> bool:
     return p in ("Next.js", "Nuxt") or "JavaScript" in r
 
 
+def mobile_page_rows(pages: list) -> list:
+    """One table row per page mobile_view.py tried: its measurements, or why it has none."""
+    rows = []
+    for p in pages:
+        link = _esc(p.get("page") or "")
+        kind = _esc((p.get("page_type") or "—").replace("_", " "))
+        if not p.get("measured"):
+            rows.append(f"<tr><td>{link}</td><td>{kind}</td>"
+                        f"<td colspan=\"5\">Not measured: {_esc(p.get('error') or 'no reason given')}</td></tr>")
+            continue
+        vp, of, tt, tx, par = (p.get(k) or {} for k in ("viewport", "overflow", "tap_targets", "text", "parity"))
+        viewport = "Missing" if not vp.get("present") else ("Needs work" if vp.get("problems") else "OK")
+        if not par.get("measured"):
+            gaps = "Not compared"
+        else:
+            gaps = ", ".join(g.replace("_", " ") for g in par.get("gaps") or []) or "Nothing"
+        scroll = f"Yes, by {of.get('by_px')}px" if of.get("overflows") else "No"
+        rows.append(
+            f"<tr><td>{link}</td><td>{kind}</td><td>{_esc(viewport)}</td>"
+            f"<td>{_esc(scroll)}</td>"
+            f"<td class=\"num\">{_esc(tt.get('small_and_crowded', 0))} of {_esc(tt.get('total', 0))}</td>"
+            f"<td class=\"num\">{_esc(round((tx.get('share_under_12') or 0) * 100))}%</td>"
+            f"<td>{_esc(gaps)}</td></tr>")
+    return rows
+
+
 def _mobile_screenshot_path() -> str:
     """A temp file for mobile_view.py's phone screenshot, which the HTML report embeds."""
     fd, path = tempfile.mkstemp(prefix="mobile_view_", suffix=".jpg")
@@ -1198,8 +1224,11 @@ def collect_data(
         # Display-only: snippet controls, technologies (never in CHECK_WEIGHTS)
         ("ai_snippets", "snippet_controls.py", [url] + (["--graph", graph_path] if graph_path else [])),
         ("technologies", "tech_detect.py", [url]),
-        # Display-only: the page in a phone-sized browser. Needs Playwright; unmeasured without it.
-        ("mobile_view", "mobile_view.py", [url, "--screenshot", _mobile_screenshot_path()]),
+        # Display-only: the page in a phone-sized browser, plus one page from each of the largest
+        # page types when the crawl is available. Needs Playwright; unmeasured without it.
+        ("mobile_view", "mobile_view.py", [url, "--screenshot", _mobile_screenshot_path()]
+         + (["--graph", graph_path] if graph_path else [])
+         + (["--delay", str(delay)] if polite and delay else [])),
     ]
     if gsc_property:
         analyses.append(("search_performance", "gsc_insights.py", [gsc_property, "--all"]))
@@ -1236,7 +1265,7 @@ def collect_data(
         start = time.time()
         timeout = (
             _SCRIPT_TIMEOUT_CRAWL
-            if (crawl_deep and name in ("broken_links", "canonical")) or name == "search_performance"
+            if (crawl_deep and name in ("broken_links", "canonical")) or name in ("search_performance", "mobile_view")
             else _SCRIPT_TIMEOUT_DEFAULT
         )
         result = run_script(script, args, timeout=timeout)
@@ -3397,7 +3426,16 @@ def _check_panels(data: dict) -> dict:
                 ("Most text set in", _esc(f"{tx.get('dominant_px')}px" if tx.get("dominant_px") is not None else "—")),
                 ("Text under 12px", _esc(pct(tx.get("share_under_12")))),
             ]
+            all_pages = [p for p in mv.get("pages") or [] if isinstance(p, dict)]
+            if len(all_pages) > 1:
+                pairs.insert(0, ("Pages checked", _esc(f"{mv.get('pages_checked', 1)} of {len(all_pages)}")))
             body = _kv(pairs)
+            if len(all_pages) > 1:
+                body += (_subhead("Each page checked") + _table(
+                    ["Page", "Page type", "Viewport tag", "Sideways scroll", "Small, crowded tap targets",
+                     "Text under 12px", "Missing against desktop"], mobile_page_rows(all_pages))
+                    + _notice(_esc("The figures above and the comparison below are for the first page; "
+                                   "this table has every page."), "info"))
             if par.get("measured"):
                 rows = []
                 for label, key in (("Words in the DOM", "words"), ("Visible words", "visible_words"),

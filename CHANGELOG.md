@@ -1,5 +1,36 @@
 # Changelog
 
+## [1.33.0] - 2026-12-03
+
+Mobile view now checks more than the audited page. Minor per D-020: a new capability with
+additive output keys. Display-only as before; the Health Score and its weights are unchanged.
+
+### Added
+- **Mobile view samples the site's page types.** In a full report, `mobile_view.py` renders the
+  audited page plus one page from each of the largest page types found by the crawl, five pages
+  in all by default. A page type stands in for a template, so a fault in the article or product
+  layout is seen even when the homepage is clean. Within a type the page of median length is
+  taken; pages that redirect, do not answer 200 or carry `noindex` are left out.
+- **`--graph FILE`, `--max-pages N` and `--delay SECONDS`** on `mobile_view.py`. Without
+  `--graph` the script behaves as before and renders only the URLs it is given.
+- **One finding per fault.** A fault seen on several pages is reported once, with
+  `pages_affected`, `pages_checked` and the `urls` it was seen on, the worst page's evidence
+  first. On 80% or more of at least three pages it is marked site-wide. A single-page run
+  produces the same findings as before.
+- **"Each page checked" table** in the Mobile view panel: page, page type, viewport tag, sideways
+  scroll, small crowded tap targets, text under 12px and what is missing against desktop.
+- Output keys `pages_not_measured`, `sample`, and per page `page_type` and `findings`.
+
+### Changed
+- The report allows `mobile_view.py` 300 seconds instead of 120. The script starts no further
+  page once 120 seconds have passed and lists the pages it did not reach as not measured.
+- With `--polite`, the report's delay is also applied between rendered pages.
+
+### Limits
+- A sample of up to five pages, not the whole site. A template with no page in the crawl, or
+  one the page-type rules do not tell apart, is not checked.
+- `--quick` runs have no crawl and still skip the check.
+
 ## [1.32.1] - 2026-12-02
 
 Fixes to how `pagespeed.py` reads a current PageSpeed response. Patch per D-020: defect fixes

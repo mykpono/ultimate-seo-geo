@@ -247,3 +247,112 @@ def test_screenshot_is_embedded_only_when_small_enough(tmp_path):
     empty = tmp_path / "empty.jpg"
     empty.write_bytes(b"")
     assert gr._inline_screenshot(str(empty)) == ""
+
+
+# --- more than one page -----------------------------------------------------------------
+
+def _gp(path, words=500, status=200, **over):
+    url = "https://ex.com" + path
+    page = {"url": url, "status": status, "redirected": False, "robots_meta": None, "word_count": words,
+            "title": path, "h1": path, "jsonld_types": [], "out_links": []}
+    page.update(over)
+    return page
+
+
+def _graph(*pages):
+    import site_graph
+    return {"pages": {site_graph.page_key(p["url"]): p for p in pages}, "crawl": {}, "sitemap": {}}
+
+
+def _many(*raws):
+    urls = [f"https://ex.com/p{i}" for i in range(len(raws))]
+    rendered = {"pages": [(u, dict(r, final_url=u), None) for u, r in zip(urls, raws)], "error": None}
+    return mv.analyse(rendered, {urls[0]: "homepage"})
+
+
+def test_sample_is_the_audited_page_then_one_page_per_type_largest_type_first():
+    graph = _graph(_gp("/"), _gp("/blog/a", 300), _gp("/blog/b", 900), _gp("/blog/c", 600),
+                   _gp("/pricing"), _gp("/about-us-page"))
+    sample = mv.pick_sample(graph, URL, 5)
+    assert sample[0][0] == URL and len(sample) <= 5
+    urls = [u for u, _ in sample]
+    assert len(set(urls)) == len(urls)
+    labels = [label for _, label in sample[1:]]
+    blog = next(label for u, label in sample if "/blog/" in u)
+    assert labels[0] == blog                                  # three blog pages: the largest type goes first
+    assert "https://ex.com/blog/c" in urls                    # the median-length page of its type
+    assert "https://ex.com/pricing" in urls
+
+
+def test_sample_leaves_out_pages_that_are_not_indexable_and_respects_the_cap():
+    graph = _graph(_gp("/"), _gp("/blog/a", status=404), _gp("/blog/b", redirected=True),
+                   _gp("/blog/c", robots_meta="noindex, follow"), _gp("/blog/d"), _gp("/blog/e"), _gp("/blog/f"))
+    urls = [u for u, _ in mv.pick_sample(graph, URL, 3)]
+    assert len(urls) == 3 and urls[0] == URL
+    assert not {"https://ex.com/blog/a", "https://ex.com/blog/b", "https://ex.com/blog/c"} & set(urls)
+    assert mv.pick_sample(graph, URL, 1) == [(URL, mv.pick_sample(graph, URL, 1)[0][1])]
+    assert mv.pick_sample({}, URL) == [(URL, None)]           # no crawl: the audited page alone
+
+
+def test_one_fault_on_several_pages_is_one_finding_with_its_pages():
+    bad = _raw(viewport_meta="width=device-width, user-scalable=no")
+    result = _many(bad, bad, bad, _raw())
+    assert [i["code"] for i in result["issues"]] == ["mobile_view.viewport-blocks-zoom"]
+    issue = result["issues"][0]
+    assert issue["pages_affected"] == 3 and issue["pages_checked"] == 4
+    assert issue["finding"].endswith("(3 of 4 pages checked)")
+    assert issue["urls"] == ["https://ex.com/p0", "https://ex.com/p1", "https://ex.com/p2"] and "url" not in issue
+    assert issue["evidence"].startswith("https://ex.com/p0: ") and "Also on: https://ex.com/p1" in issue["evidence"]
+    assert "scope" not in issue                               # 3 of 4 is under the site-wide share
+    assert gr.finding_reach(issue, "mobile_view") == (None, None)
+
+
+def test_a_fault_on_every_page_is_sitewide_and_one_page_is_not():
+    bad = _raw(viewport_meta="width=device-width, user-scalable=no")
+    everywhere = _many(bad, bad, bad)["issues"][0]
+    assert everywhere["scope"] == "sitewide" and gr.finding_reach(everywhere, "mobile_view")[0] == "sitewide"
+    one = _many(_raw(), _raw(), bad)["issues"][0]
+    assert one["pages_affected"] == 1 and one["urls"] == ["https://ex.com/p2"] and "scope" not in one
+
+
+def test_merged_finding_takes_the_worst_page_severity():
+    few = [_t(0, i * 60, 200, 48) for i in range(30)] + [_t(i * 22, 2000, 20, 20) for i in range(5)]
+    many = [_t(i * 22, 0, 20, 20) for i in range(20)]
+    result = _many(_raw(targets=few), _raw(targets=many))
+    issue = next(i for i in result["issues"] if i["code"] == "mobile_view.tap-targets")
+    assert issue["severity"] == "medium" and issue["urls"][0] == "https://ex.com/p1"
+
+
+def test_a_single_page_finding_is_unchanged():
+    codes, result = _codes(_raw(viewport_meta="width=device-width, user-scalable=no"))
+    issue = result["issues"][0]
+    assert issue["url"] == URL and "pages_affected" not in issue and "pages checked" not in issue["finding"]
+    assert result["pages"][0]["findings"] == codes
+
+
+def test_pages_carry_their_type_and_a_page_out_of_time_is_not_measured():
+    rendered = {"pages": [(URL, _raw(), None),
+                          ("https://ex.com/blog/a", {"error": mv.BUDGET_ERROR, "skipped": True}, None)], "error": None}
+    result = mv.analyse(rendered, {URL: "homepage", "https://ex.com/blog/a": "blog_post"})
+    assert result["pages_checked"] == 1 and result["pages_not_measured"] == 1 and result["sample"] == "page_types"
+    assert result["pages"][0]["page_type"] == "homepage"
+    late = result["pages"][1]
+    assert late["measured"] is False and late["skipped"] is True and late["page_type"] == "blog_post"
+    rows = "".join(gr.mobile_page_rows(result["pages"]))
+    assert "Not measured: Not rendered: the check" in rows and "<td>blog post</td>" in rows and "<td>OK</td>" in rows
+
+
+def test_report_passes_the_crawl_and_lists_every_page():
+    import inspect
+
+    src = inspect.getsource(gr.collect_data)
+    assert '+ (["--graph", graph_path] if graph_path else [])' in src and '"mobile_view"' in src
+    bad = _raw(scroll_width=450, offenders=[{"el": "table.wide", "right": 450, "width": 450}])
+    mobile = _many(_raw(), bad, _raw())
+    data = {"url": URL, "domain": "ex.com", "timestamp": "2026-12-03T10:00:00",
+            "environment": {"primary": "Unknown", "runtime": "Unknown", "confidence": "low", "signals": [], "alternatives": []},
+            "environment_fixes": [], "sections": {"mobile_view": mobile}}
+    html = gr.generate_html(data, gr.calculate_overall_score(data))
+    assert "Each page checked" in html and "Yes, by 60px" in html and "Pages checked" in html
+    assert gr.calculate_overall_score(data)["overall"] == gr.calculate_overall_score(
+        dict(data, sections={}))["overall"]

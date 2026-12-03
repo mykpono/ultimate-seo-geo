@@ -21,6 +21,12 @@ layout, so this script renders each page in Chromium at a phone viewport
     python scripts/mobile_view.py https://example.com/ https://example.com/pricing --json
     python scripts/mobile_view.py https://example.com/ --screenshot phone.jpg
     python scripts/mobile_view.py https://example.com/ --no-parity --json
+    python scripts/mobile_view.py https://example.com/ --graph site_graph.json --json
+
+With --graph (a site_graph.py output) the check also renders one page from each
+of the site's largest page types, up to --max-pages in all, so a fault in the
+product or article template is seen and not only the homepage's. A finding seen
+on several pages is reported once, with the pages it was seen on.
 
 Display-only: the findings never move the Health Score. Needs Playwright:
 pip install playwright && playwright install chromium. Without it the result is
@@ -34,6 +40,7 @@ import json
 import os
 import re
 import sys
+import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
@@ -66,9 +73,16 @@ OVERFLOW_TOLERANCE = 1  # px of sub-pixel rounding
 PARITY_RATIO = 0.80     # mobile below this share of desktop is a gap
 PARITY_MIN_WORDS = 100  # and at least this many words missing
 PARITY_MIN_LINKS = 5
+MAX_SAMPLE_PAGES = 5    # the audited page plus one page from each of the largest page types
+TIME_BUDGET = 120       # seconds; no further page is started after this
+SITEWIDE_SHARE = 0.8    # a finding on this share of the pages checked is site-wide...
+SITEWIDE_MIN_PAGES = 3  # ...when at least this many pages were checked
+BUDGET_ERROR = "Not rendered: the check's time budget ran out before this page."
 
 LIMITS = [
     "One phone size (390x844) in Chromium; Safari on iOS and smaller or larger screens can differ.",
+    "A sample, not the whole site: the audited page plus one page from each of the largest page types "
+    "when a crawl is available, otherwise the audited page alone.",
     "The page is measured as loaded: content that appears after a tap, a scroll or a consent choice is not seen.",
     "Tap targets and text size are layout facts, not ranking signals; Google retired its mobile-friendly test in 2023.",
     "Parity compares two loads a moment apart, so rotating or personalised content shows as a small difference.",
@@ -217,6 +231,50 @@ COLLECT_JS = r"""
 
 
 # ---------------------------------------------------------------------------
+# Sampling (pure: tested without a browser)
+# ---------------------------------------------------------------------------
+
+def pick_sample(graph: dict, site_url: str, max_pages: int = MAX_SAMPLE_PAGES) -> list:
+    """[(url, page_type | None)]: the audited URL, then one page from each of the largest page types.
+
+    A page type stands in for a template. Types are taken largest first, with
+    pages no rule could name ("generic") last; within a type the page of median
+    length is taken, as the most ordinary one. Pages that redirect, did not
+    answer 200 or carry noindex are left out. When there are fewer types than
+    places, a second page is taken from each type in the same order.
+    """
+    from page_type_classifier import classify_page
+    from site_graph import page_key
+
+    home_key = page_key(site_url)
+    pages = (graph or {}).get("pages") or {}
+    home_type = None
+    groups: dict = {}
+    for key, page in pages.items():
+        if not isinstance(page, dict) or not page.get("url"):
+            continue
+        label = (classify_page(page) or {}).get("label") or "generic"
+        if key == home_key or page_key(page["url"]) == home_key:
+            home_type = label
+            continue
+        if page.get("status") != 200 or page.get("redirected") or "noindex" in (page.get("robots_meta") or ""):
+            continue
+        groups.setdefault(label, []).append(page)
+    sample = [(site_url, home_type)]
+    for members in groups.values():
+        members.sort(key=lambda p: (p.get("word_count") or 0, p["url"]))
+    order = sorted(groups, key=lambda label: (label == "generic", -len(groups[label]), label))
+    while len(sample) < max(1, max_pages) and any(groups[label] for label in order):
+        for label in order:
+            if len(sample) >= max_pages:
+                break
+            members = groups[label]
+            if members:
+                sample.append((members.pop(len(members) // 2)["url"], label))
+    return sample
+
+
+# ---------------------------------------------------------------------------
 # Rendering
 # ---------------------------------------------------------------------------
 
@@ -269,14 +327,20 @@ def _launch(pw):
                                "(or install Google Chrome)") from exc
 
 
-def render_pages(urls: list, timeout: int = 30, compare: bool = True, screenshot: str | None = None) -> dict:
-    """{"pages": [(url, mobile_raw, desktop_raw | None)], "error": str | None}."""
+def render_pages(urls: list, timeout: int = 30, compare: bool = True, screenshot: str | None = None,
+                 delay: float = 0.0, budget: float = TIME_BUDGET) -> dict:
+    """{"pages": [(url, mobile_raw, desktop_raw | None)], "error": str | None}.
+
+    The first page is always rendered. A later page is not started once
+    ``budget`` seconds have passed, and waits ``delay`` seconds first.
+    """
     try:
         from playwright.sync_api import sync_playwright  # type: ignore
     except ImportError:
         return {"pages": [], "error": "Playwright not installed. Install with: pip install playwright && "
                                       "playwright install chromium"}
     out = []
+    started = time.monotonic()
     try:
         with sync_playwright() as pw:
             browser = _launch(pw)
@@ -287,6 +351,11 @@ def render_pages(urls: list, timeout: int = 30, compare: bool = True, screenshot
                         out.append((url, {"error": f"URL safety check failed: {safe.reason}"}, None))
                         continue
                     target = safe.normalized_url or url
+                    if i and time.monotonic() - started > budget:
+                        out.append((url, {"error": BUDGET_ERROR, "skipped": True}, None))
+                        continue
+                    if i and delay > 0:
+                        time.sleep(delay)
                     try:
                         mobile = _collect(browser, target, MOBILE, timeout, screenshot if i == 0 else None)
                     except Exception as exc:
@@ -462,126 +531,167 @@ def _issue(code: str, severity: str, finding: str, evidence: str, impact: str, f
     return issue
 
 
+_SEVERITY_RANK = {"critical": 0, "high": 1, "medium": 2, "low": 3, "info": 4}
+
+
 def build_issues(pages: list) -> list:
+    """One finding per fault. With several pages checked, the same fault on several
+    pages is one finding that carries the pages it was seen on."""
+    measured = [p for p in pages if p.get("measured")]
+    per_page = [(p, _page_issues(p)) for p in measured]
+    for p, found in per_page:
+        p["findings"] = [i["code"] for i in found]
+    if len(measured) <= 1:
+        return [i for _, found in per_page for i in found]
+    checked = len(measured)
+    by_code: dict = {}
+    for _, found in per_page:
+        for issue in found:
+            by_code.setdefault(issue["code"], []).append(issue)
+    merged = []
+    for group in by_code.values():
+        lead = min(group, key=lambda i: _SEVERITY_RANK.get(i["severity"], 9))  # the first page at the worst severity
+        urls = [lead["url"]] + [i["url"] for i in group if i is not lead]
+        issue = dict(lead)
+        issue.pop("url")
+        issue["finding"] = f"{lead['finding']} ({len(group)} of {checked} pages checked)"
+        evidence = f"{lead['url']}: {lead['evidence']}"
+        if len(urls) > 1:
+            evidence += " Also on: " + ", ".join(urls[1:4]) + ("." if len(urls) <= 4 else f" and {len(urls) - 4} more.")
+        issue["evidence"] = evidence[:900]
+        issue["pages_affected"] = len(group)
+        issue["pages_checked"] = checked
+        issue["urls"] = urls[:5]
+        if checked >= SITEWIDE_MIN_PAGES and len(group) / checked >= SITEWIDE_SHARE:
+            issue["scope"] = "sitewide"
+        merged.append(issue)
+    return merged
+
+
+def _page_issues(p: dict) -> list:
     issues = []
-    for p in pages:
-        if not p.get("measured"):
-            continue
-        url = p["page"]
-        vp = p["viewport"]
-        if "missing" in vp["problems"]:
-            issues.append(_issue(
-                "viewport-missing", "medium", "No viewport meta tag: phones lay the page out as a desktop page and shrink it",
-                f"No <meta name=\"viewport\"> in the rendered page; Chromium laid it out {p['layout_width']}px wide on a 390px screen.",
-                "Text and controls are shown at a fraction of their size, so visitors must pinch and pan.",
-                'Add <meta name="viewport" content="width=device-width, initial-scale=1"> to the <head> of the shared layout.',
-                url, lane="Auto",
-                falsifiability="Wrong if the tag is present in the page a phone receives.",
-                leading_indicator="The rendered layout width equals the screen width on re-run."))
-        elif "fixed_width" in vp["problems"] or "no_device_width" in vp["problems"]:
-            issues.append(_issue(
-                "viewport-fixed-width", "medium", "The viewport meta tag does not use the device's width",
-                f"content=\"{vp['content']}\"; Chromium laid the page out {p['layout_width']}px wide on a 390px screen.",
-                "The page is laid out at one width and scaled to fit, so it is too small on phones or cut off.",
-                'Set content="width=device-width, initial-scale=1".', url, lane="Auto",
-                falsifiability="Wrong if the layout width equals the screen width at every phone size.",
-                leading_indicator="The rendered layout width equals the screen width on re-run."))
-        if "blocks_zoom" in vp["problems"]:
-            issues.append(_issue(
-                "viewport-blocks-zoom", "low", "The viewport meta tag stops visitors zooming in",
-                f"content=\"{vp['content']}\"",
-                "People with low vision cannot enlarge the text; it fails WCAG 1.4.4 (Resize Text). Not a ranking signal.",
-                "Remove user-scalable=no and any maximum-scale below 5.", url, lane="Auto",
-                falsifiability="Wrong if the tag is rewritten by script before the page is usable.",
-                leading_indicator="Lighthouse accessibility audit meta-viewport passes."))
-        of = p["overflow"]
-        if of["overflows"] and "missing" not in vp["problems"]:
-            widest = of["widest"][:3]
-            names = ", ".join(f"{w['el']} (ends at {w['right']}px)" for w in widest) or "not identified"
-            issues.append(_issue(
-                "horizontal-overflow", "medium", f"The page is {of['by_px']}px wider than a phone screen and scrolls sideways",
-                f"Content width {of['content_width']}px on a {p['layout_width']}px viewport. Sticking out furthest: {names}.",
-                "Sideways scroll hides part of the content and makes the page feel broken; visitors leave.",
-                "Constrain the named element: max-width:100% on images, video and embeds, overflow-x:auto on wide "
-                "tables and code blocks, and no fixed pixel widths above the screen width.",
-                url,
-                falsifiability="Wrong if the overflow is a deliberate horizontal scroller the script did not recognise.",
-                leading_indicator="Content width equals viewport width on re-run."))
-        # Without a device-width viewport every size below is in desktop px, then shrunk
-        # to fit: the viewport finding is the cause, and sizes read here would understate it.
-        shrunk = p["layout_width"] > MOBILE["viewport"]["width"] + OVERFLOW_TOLERANCE
-        tt = p["tap_targets"]
-        if not shrunk and (tt["small_and_crowded"] >= TAP_ISSUE_MIN or (tt["total"] and tt["share_failing"] >= TAP_ISSUE_SHARE
-                                                         and tt["small_and_crowded"] >= 2)):
-            ex = " | ".join(f"{e['text'] or e['element']} ({e['size']})" for e in tt["examples"][:3])
-            issues.append(_issue(
-                "tap-targets", "medium" if tt["share_failing"] >= TAP_MEDIUM_SHARE else "low",
-                f"{tt['small_and_crowded']} of {tt['total']} tap targets are under {TAP_MIN}px and within {TAP_GAP}px of another",
-                f"{tt['small_and_crowded']} small and crowded; {tt['under_24px']} under {TAP_WCAG_MIN}px (WCAG 2.5.8 minimum). "
-                f"Smallest: {ex}.",
-                "A finger covers about 48px, so close, small targets get mis-tapped: wrong page, back button, lost visit.",
-                f"Give links and buttons at least {TAP_MIN}px of height and width (padding counts) and {TAP_GAP}px between "
-                "them. Navigation, footer link lists and icon rows are the usual place.",
-                url, confidence="Likely",
-                falsifiability="Wrong if the listed targets are hidden behind a menu or overlay on a real phone.",
-                leading_indicator="Lighthouse accessibility audit target-size passes; the count here falls on re-run."))
-        tx = p["text"]
-        if shrunk:
-            pass
-        elif tx["chars"] and tx["legible_share"] < TEXT_LEGIBLE_SHARE:
-            issues.append(_issue(
-                "small-text", "medium", f"{round(tx['share_under_12'] * 100)}% of the text is under {TEXT_LEGIBLE_PX}px on a phone",
-                f"{tx['chars']} characters of visible text; most of it is set in {tx['dominant_px']}px.",
-                "Text under 12px cannot be read on a phone without zooming.",
-                f"Set the body text to {TEXT_BASE_PX}px or more and keep captions and legal text at {TEXT_LEGIBLE_PX}px or more.",
-                url,
-                falsifiability="Wrong if the small text is decorative or belongs to an embedded widget.",
-                leading_indicator="The share under 12px falls below 40% on re-run."))
-        elif tx["chars"] and tx["dominant_px"] is not None and tx["dominant_px"] < TEXT_BASE_PX - 2:
-            issues.append(_issue(
-                "small-base-text", "low", f"Most text is set in {tx['dominant_px']}px on a phone; {TEXT_BASE_PX}px is the usual minimum",
-                f"{round(tx['share_under_16'] * 100)}% of {tx['chars']} visible characters are under {TEXT_BASE_PX}px.",
-                "Small body text is tiring to read on a phone. Not a ranking signal.",
-                f"Raise the body font size to {TEXT_BASE_PX}px on small screens.", url, confidence="Likely",
-                falsifiability="Wrong if the page is mostly navigation or captions with little running text.",
-                leading_indicator="The dominant text size is 16px or more on re-run."))
-        par = p["parity"]
-        if par.get("measured") and par["gaps"]:
-            gaps = par["gaps"]
-            parts = []
-            if "words" in gaps:
-                parts.append(f"{par['words']['mobile']} words in the mobile DOM against {par['words']['desktop']} on desktop")
-            if "links" in gaps:
-                il = par["internal_links"]
-                parts.append(f"{il['mobile']} internal links against {il['desktop']} (missing e.g. "
-                             f"{', '.join(il['missing_on_mobile'][:3])})")
-            if "structured_data" in gaps:
-                parts.append("JSON-LD types missing on mobile: " + ", ".join(par["jsonld_types"]["missing_on_mobile"]))
-            if "headings" in gaps:
-                parts.append(f"{par['headings']['mobile']} headings against {par['headings']['desktop']}")
-            for key in ("title", "canonical", "robots"):
-                if key in gaps:
-                    parts.append(f"{key} differs: mobile \"{par[key]['mobile'] or ''}\" / desktop \"{par[key]['desktop'] or ''}\"")
-            heavy = {"words", "links", "structured_data", "canonical", "robots"} & set(gaps)
-            issues.append(_issue(
-                "parity", "medium" if heavy else "low",
-                "The mobile version carries less than the desktop version: " + ", ".join(g.replace("_", " ") for g in gaps),
-                "; ".join(parts) + ".",
-                "Google indexes only the mobile version, so content, links and structured data that exist only on "
-                "desktop do not count.",
-                "Serve the same content, links, structured data and meta tags at every width; hide with CSS if "
-                "needed, do not leave it out of the mobile HTML.",
-                url, confidence="Likely", lane="Human",
-                falsifiability="Wrong if the difference is rotating or personalised content: run it again and compare.",
-                leading_indicator="The mobile and desktop counts match on re-run."))
+    url = p["page"]
+    vp = p["viewport"]
+    if "missing" in vp["problems"]:
+        issues.append(_issue(
+            "viewport-missing", "medium", "No viewport meta tag: phones lay the page out as a desktop page and shrink it",
+            f"No <meta name=\"viewport\"> in the rendered page; Chromium laid it out {p['layout_width']}px wide on a 390px screen.",
+            "Text and controls are shown at a fraction of their size, so visitors must pinch and pan.",
+            'Add <meta name="viewport" content="width=device-width, initial-scale=1"> to the <head> of the shared layout.',
+            url, lane="Auto",
+            falsifiability="Wrong if the tag is present in the page a phone receives.",
+            leading_indicator="The rendered layout width equals the screen width on re-run."))
+    elif "fixed_width" in vp["problems"] or "no_device_width" in vp["problems"]:
+        issues.append(_issue(
+            "viewport-fixed-width", "medium", "The viewport meta tag does not use the device's width",
+            f"content=\"{vp['content']}\"; Chromium laid the page out {p['layout_width']}px wide on a 390px screen.",
+            "The page is laid out at one width and scaled to fit, so it is too small on phones or cut off.",
+            'Set content="width=device-width, initial-scale=1".', url, lane="Auto",
+            falsifiability="Wrong if the layout width equals the screen width at every phone size.",
+            leading_indicator="The rendered layout width equals the screen width on re-run."))
+    if "blocks_zoom" in vp["problems"]:
+        issues.append(_issue(
+            "viewport-blocks-zoom", "low", "The viewport meta tag stops visitors zooming in",
+            f"content=\"{vp['content']}\"",
+            "People with low vision cannot enlarge the text; it fails WCAG 1.4.4 (Resize Text). Not a ranking signal.",
+            "Remove user-scalable=no and any maximum-scale below 5.", url, lane="Auto",
+            falsifiability="Wrong if the tag is rewritten by script before the page is usable.",
+            leading_indicator="Lighthouse accessibility audit meta-viewport passes."))
+    of = p["overflow"]
+    if of["overflows"] and "missing" not in vp["problems"]:
+        widest = of["widest"][:3]
+        names = ", ".join(f"{w['el']} (ends at {w['right']}px)" for w in widest) or "not identified"
+        issues.append(_issue(
+            "horizontal-overflow", "medium", f"The page is {of['by_px']}px wider than a phone screen and scrolls sideways",
+            f"Content width {of['content_width']}px on a {p['layout_width']}px viewport. Sticking out furthest: {names}.",
+            "Sideways scroll hides part of the content and makes the page feel broken; visitors leave.",
+            "Constrain the named element: max-width:100% on images, video and embeds, overflow-x:auto on wide "
+            "tables and code blocks, and no fixed pixel widths above the screen width.",
+            url,
+            falsifiability="Wrong if the overflow is a deliberate horizontal scroller the script did not recognise.",
+            leading_indicator="Content width equals viewport width on re-run."))
+    # Without a device-width viewport every size below is in desktop px, then shrunk
+    # to fit: the viewport finding is the cause, and sizes read here would understate it.
+    shrunk = p["layout_width"] > MOBILE["viewport"]["width"] + OVERFLOW_TOLERANCE
+    tt = p["tap_targets"]
+    if not shrunk and (tt["small_and_crowded"] >= TAP_ISSUE_MIN or (tt["total"] and tt["share_failing"] >= TAP_ISSUE_SHARE
+                                                     and tt["small_and_crowded"] >= 2)):
+        ex = " | ".join(f"{e['text'] or e['element']} ({e['size']})" for e in tt["examples"][:3])
+        issues.append(_issue(
+            "tap-targets", "medium" if tt["share_failing"] >= TAP_MEDIUM_SHARE else "low",
+            f"{tt['small_and_crowded']} of {tt['total']} tap targets are under {TAP_MIN}px and within {TAP_GAP}px of another",
+            f"{tt['small_and_crowded']} small and crowded; {tt['under_24px']} under {TAP_WCAG_MIN}px (WCAG 2.5.8 minimum). "
+            f"Smallest: {ex}.",
+            "A finger covers about 48px, so close, small targets get mis-tapped: wrong page, back button, lost visit.",
+            f"Give links and buttons at least {TAP_MIN}px of height and width (padding counts) and {TAP_GAP}px between "
+            "them. Navigation, footer link lists and icon rows are the usual place.",
+            url, confidence="Likely",
+            falsifiability="Wrong if the listed targets are hidden behind a menu or overlay on a real phone.",
+            leading_indicator="Lighthouse accessibility audit target-size passes; the count here falls on re-run."))
+    tx = p["text"]
+    if shrunk:
+        pass
+    elif tx["chars"] and tx["legible_share"] < TEXT_LEGIBLE_SHARE:
+        issues.append(_issue(
+            "small-text", "medium", f"{round(tx['share_under_12'] * 100)}% of the text is under {TEXT_LEGIBLE_PX}px on a phone",
+            f"{tx['chars']} characters of visible text; most of it is set in {tx['dominant_px']}px.",
+            "Text under 12px cannot be read on a phone without zooming.",
+            f"Set the body text to {TEXT_BASE_PX}px or more and keep captions and legal text at {TEXT_LEGIBLE_PX}px or more.",
+            url,
+            falsifiability="Wrong if the small text is decorative or belongs to an embedded widget.",
+            leading_indicator="The share under 12px falls below 40% on re-run."))
+    elif tx["chars"] and tx["dominant_px"] is not None and tx["dominant_px"] < TEXT_BASE_PX - 2:
+        issues.append(_issue(
+            "small-base-text", "low", f"Most text is set in {tx['dominant_px']}px on a phone; {TEXT_BASE_PX}px is the usual minimum",
+            f"{round(tx['share_under_16'] * 100)}% of {tx['chars']} visible characters are under {TEXT_BASE_PX}px.",
+            "Small body text is tiring to read on a phone. Not a ranking signal.",
+            f"Raise the body font size to {TEXT_BASE_PX}px on small screens.", url, confidence="Likely",
+            falsifiability="Wrong if the page is mostly navigation or captions with little running text.",
+            leading_indicator="The dominant text size is 16px or more on re-run."))
+    par = p["parity"]
+    if par.get("measured") and par["gaps"]:
+        gaps = par["gaps"]
+        parts = []
+        if "words" in gaps:
+            parts.append(f"{par['words']['mobile']} words in the mobile DOM against {par['words']['desktop']} on desktop")
+        if "links" in gaps:
+            il = par["internal_links"]
+            parts.append(f"{il['mobile']} internal links against {il['desktop']} (missing e.g. "
+                         f"{', '.join(il['missing_on_mobile'][:3])})")
+        if "structured_data" in gaps:
+            parts.append("JSON-LD types missing on mobile: " + ", ".join(par["jsonld_types"]["missing_on_mobile"]))
+        if "headings" in gaps:
+            parts.append(f"{par['headings']['mobile']} headings against {par['headings']['desktop']}")
+        for key in ("title", "canonical", "robots"):
+            if key in gaps:
+                parts.append(f"{key} differs: mobile \"{par[key]['mobile'] or ''}\" / desktop \"{par[key]['desktop'] or ''}\"")
+        heavy = {"words", "links", "structured_data", "canonical", "robots"} & set(gaps)
+        issues.append(_issue(
+            "parity", "medium" if heavy else "low",
+            "The mobile version carries less than the desktop version: " + ", ".join(g.replace("_", " ") for g in gaps),
+            "; ".join(parts) + ".",
+            "Google indexes only the mobile version, so content, links and structured data that exist only on "
+            "desktop do not count.",
+            "Serve the same content, links, structured data and meta tags at every width; hide with CSS if "
+            "needed, do not leave it out of the mobile HTML.",
+            url, confidence="Likely", lane="Human",
+            falsifiability="Wrong if the difference is rotating or personalised content: run it again and compare.",
+            leading_indicator="The mobile and desktop counts match on re-run."))
     return issues
 
 
-def analyse(rendered: dict) -> dict:
-    """The script's result from render_pages() output."""
+def analyse(rendered: dict, page_types: dict | None = None) -> dict:
+    """The script's result from render_pages() output. page_types: {url: label} from pick_sample()."""
     if rendered.get("error") and not rendered.get("pages"):
         return {"measured": False, "error": rendered["error"], "issues": []}
-    pages = [analyse_page(url, mobile, desktop) for url, mobile, desktop in rendered["pages"]]
+    pages = []
+    for url, mobile, desktop in rendered["pages"]:
+        page = analyse_page(url, mobile, desktop)
+        if (page_types or {}).get(url):
+            page["page_type"] = page_types[url]
+        if mobile.get("skipped"):
+            page["skipped"] = True
+        pages.append(page)
     measured = [p for p in pages if p.get("measured")]
     if not measured:
         first = pages[0].get("error") if pages else rendered.get("error")
@@ -590,8 +700,10 @@ def analyse(rendered: dict) -> dict:
         "measured": True,
         "device": f"{MOBILE['viewport']['width']}x{MOBILE['viewport']['height']} phone, Chromium",
         "pages_checked": len(measured),
-        "pages": pages,
+        "pages_not_measured": len(pages) - len(measured),
+        "sample": "page_types" if page_types else "given",
         "issues": build_issues(measured),
+        "pages": pages,
         "limits": LIMITS,
     }
 
@@ -639,11 +751,28 @@ def main(argv=None) -> int:
     parser.add_argument("--no-parity", action="store_true", help="Skip the desktop render and the comparison")
     parser.add_argument("--screenshot", metavar="FILE", help="Save a JPEG of the first page's phone view")
     parser.add_argument("--timeout", type=int, default=30, help="Render timeout per page in seconds")
+    parser.add_argument("--graph", metavar="FILE", help="site_graph.py JSON: also render one page from each of "
+                                                        "the largest page types")
+    parser.add_argument("--max-pages", type=int, default=MAX_SAMPLE_PAGES,
+                        help=f"Pages to render with --graph, the audited one included (default {MAX_SAMPLE_PAGES})")
+    parser.add_argument("--delay", type=float, default=0.0, help="Seconds to wait before each page after the first")
     parser.add_argument("--json", action="store_true", help="Output JSON")
     args = parser.parse_args(argv)
 
-    result = analyse(render_pages(args.urls, timeout=args.timeout, compare=not args.no_parity,
-                                  screenshot=args.screenshot))
+    urls, page_types = list(args.urls), None
+    if args.graph:
+        from site_graph import load_graph
+        try:
+            sample = pick_sample(load_graph(args.graph), urls[0], args.max_pages)
+        except (OSError, ValueError) as exc:  # a missing or foreign graph: the given pages alone
+            print(f"--graph: cannot read {args.graph}: {exc}", file=sys.stderr)
+            sample = []
+        for url, label in sample:
+            if url not in urls:
+                urls.append(url)
+        page_types = {url: label for url, label in sample if label} or None
+    result = analyse(render_pages(urls, timeout=args.timeout, compare=not args.no_parity,
+                                  screenshot=args.screenshot, delay=args.delay), page_types)
     if args.json:
         # Exit 0 with the reason in the JSON: the report shows "not measured" and why.
         print(json.dumps(result, indent=2))
