@@ -228,6 +228,7 @@ python scripts/tech_detect.py https://example.com --json
 
 # The page in a phone-sized browser, compared with desktop (needs Playwright)
 python scripts/mobile_view.py https://example.com --json
+python scripts/mobile_view.py https://example.com --graph site_graph.json --json   # plus one page per page type
 
 # Evidence for Google's four main-content attributes on one article, guide, review or tool page
 python scripts/main_content_attributes.py page.html --url https://example.com/guide --json
