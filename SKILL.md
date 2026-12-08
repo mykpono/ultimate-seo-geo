@@ -1,14 +1,14 @@
 ---
 name: ultimate-seo-geo
 description: Audits and optimizes websites for search engine visibility (SEO) and AI search citation (GEO, also called AEO or answer engine optimization), covering technical health, E-E-A-T content scoring, domain authority, structured data, rich results, and entity signals. Use when running SEO audits, diagnosing traffic drops or ranking losses, generating Schema.org JSON-LD, checking Core Web Vitals, crawlability, robots.txt, sitemaps, hreflang, backlinks, planning content strategy or site migrations, fixing indexing issues, or optimizing for AI search: AI Overviews, AI Mode, ChatGPT, and Perplexity. NOT for paid ads (PPC/SEM), social media strategy, email marketing, or general web development unrelated to search.
-version: 1.33.0
+version: 1.34.0
 ---
 
 # Ultimate SEO + GEO — LLM-Agnostic SEO Agent
 
 | Attribute | Details |
 | --- | --- |
-| **Version** | 1.33.0 |
+| **Version** | 1.34.0 |
 | **Updated** | 2026-12-02 |
 | **License** | MIT |
 | **Author** | Myk Pono |
@@ -36,7 +36,7 @@ Read **one** procedure file and at most **two** topical `references/*.md` files 
 | Full scored audit | `procedures/02-full-site-audit.md` | `generate_report.py --json summary.json --digest digest.md`, then read `digest.md` |
 | AI citations / GEO | `procedures/03-geo-ai-search.md`, `ai-search-geo.md` | `robots_checker.py`, `entity_checker.py`, `citability_checker.py`, `llms_txt_checker.py` |
 | Content, E-E-A-T, AI-drafted text | `procedures/06-content-eeat-and-pruning.md`, `eeat-framework.md` or `ai-generated-content-artifacts.md` | `article_seo.py`, `readability.py`, `content_quality.py`, `main_content_attributes.py` |
-| Schema | `procedures/05-schema-structured-data.md`, `schema-types.md` | `validate_schema.py` |
+| Schema | `procedures/05-schema-structured-data.md`, `schema-types.md` | `validate_schema.py`, `page_entities.py` |
 | Technical / CWV | `procedures/04-technical-seo.md`, `technical-checklist.md` | `pagespeed.py`, `robots_checker.py`, `security_headers.py`, `mobile_view.py` |
 | Crawl / indexation | `procedures/11-crawl-indexation.md`, `crawl-indexation.md` | `sitemap_checker.py`, `index_coverage_diff.py`, `canonical_checker.py`, `duplicate_content.py` |
 | Site structure, page types, navigation | `procedures/26-site-structure-content-types.md`, `page-types.md` | `site_graph.py`, `page_type_classifier.py`, `navigation_checker.py`, `site_architecture.py` |
