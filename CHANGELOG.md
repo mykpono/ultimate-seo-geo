@@ -1,5 +1,47 @@
 # Changelog
 
+## [1.35.0] - 2026-12-08
+
+Search Console figures you can quote. Minor per D-020: two new analyses and new output fields.
+Everything new is display-only; the Health Score weights are unchanged. The settled-day probe,
+the coverage denominators and the change-point method follow burns-gsc
+(github.com/burnszilla/burns-gsc, MIT).
+
+### Fixed
+- **Windows no longer end on unfinished days.** `gsc_insights.py` and `gsc_query.py` ended every
+  window 3 days before today and read final data. Search Console returns nothing for a day it
+  has not finished, so when processing ran late the window read low with no error. Both
+  scripts now read the last finished day from the API (`metadata.firstIncompleteDate`, from a
+  date-grouped `dataState: "all"` request) and end there. The output's `settled` names the day;
+  `warnings` carries `PARTIAL_DAYS` when `--end-date` reaches past it and `SETTLED_UNKNOWN` when
+  it cannot be read (the window then ends 3 days ago, as before).
+
+### Added
+- **Totals and coverage.** Both scripts read the window's totals with the same filter and
+  report how much of them the rows carry. `gsc_insights.py` reads a by-page total (the
+  denominator for query x page and page rows) and a by-property total (the figure to quote);
+  `gsc_query.py` reads one total matching its rows' aggregation. Below 90% of clicks, `limits`
+  says to quote totals, not summed rows. `gsc_query.py`'s human output now prints the window
+  total instead of the sum of the listed rows.
+- **`gsc_insights.py --change-points`**: dates in the last 120 days where daily clicks or
+  impressions moved to a new level. Binary segmentation with a robust noise estimate; a cut
+  needs a shift of 5+ noise units and 10%+, 14 days on each side, and a real jump at the date,
+  so a slow ramp is reported as a trend, not a step. A clicks drop becomes a
+  `traffic_level_drop` finding (medium at 20%+, otherwise low).
+- **`gsc_insights.py --branded`**: branded vs non-branded clicks and impressions from Google's
+  own `brandedClassification` dimension, now and against the previous window, with each class's
+  share of the property total and the unclassified rest. Google classifies from 2026-02-21 and
+  only top-level properties with enough volume; anything else reads "not measured". A
+  non-branded fall of 20%+ (from 50+ clicks) becomes a `non_branded_decline` finding (medium).
+- The report's *Search performance* panel shows the last settled day, the property totals, the
+  share of clicks the query rows carry, level changes and the branded split.
+
+### Changed
+- `--all` now includes `--change-points` and `--branded`. With the settled probe and the totals
+  this adds up to eight requests per run. Any of them that fails is reported as not measured;
+  only a failure of the core query x page or page rows fails the run.
+- `--replay` files saved before 1.35.0 still run; the new sections read "not measured".
+
 ## [1.34.0] - 2026-12-08
 
 Page-level entity markup. Minor per D-020: a new script and a new offline schema check. The new
