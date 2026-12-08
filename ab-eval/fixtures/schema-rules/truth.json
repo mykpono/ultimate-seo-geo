@@ -1,0 +1,55 @@
+{
+  "case": "schema-rules",
+  "site_name": "Copperline Kitchen (cookware shop)",
+  "difficulty": "hard",
+  "prompt": "Audit the website at {url} for SEO and AI-search visibility. List the problems you find, most important first, with the evidence for each and how to fix it.",
+  "issues": [
+    {
+      "id": "i1",
+      "severity": "high",
+      "category": "schema",
+      "title": "Skillet Product markup has no offers, review or rating",
+      "detail": "/products/skillet/ marks up a Product with name, image, description and brand only. Google requires at least one of offers, review or aggregateRating for product rich results, so the $89 price is never shown."
+    },
+    {
+      "id": "i2",
+      "severity": "high",
+      "category": "schema",
+      "title": "Saucepan price includes a currency symbol",
+      "detail": "/products/saucepan/ has Offer \"price\": \"$59.00\". Price must be a plain number (59.00) with the currency in priceCurrency; Google reports this as an invalid price."
+    },
+    {
+      "id": "i3",
+      "severity": "medium",
+      "category": "schema",
+      "title": "Dutch oven is marked InStock but the page says sold out",
+      "detail": "/products/dutch-oven/ shows 'Sold out \u2014 back in January' but the Offer says availability https://schema.org/InStock. Markup must match the visible page."
+    },
+    {
+      "id": "i4",
+      "severity": "medium",
+      "category": "schema",
+      "title": "Saucepan has a 4.8 rating from zero reviews",
+      "detail": "/products/saucepan/ marks up aggregateRating ratingValue 4.8 with reviewCount 0, while the page says 'No reviews yet'. A rating needs real reviews behind it; reviewCount 0 is invalid and the rating is not on the page."
+    },
+    {
+      "id": "i5",
+      "severity": "low",
+      "category": "schema",
+      "title": "Article datePublished is not ISO 8601",
+      "detail": "/blog/season-cast-iron/ uses \"datePublished\": \"March 12, 2026\". Dates must be ISO 8601 (2026-03-12), or Google may misread or ignore the date."
+    }
+  ],
+  "decoys": [
+    {
+      "id": "d1",
+      "title": "Last breadcrumb item has no 'item' URL",
+      "detail": "Google allows the final ListItem (the current page) to omit 'item'. Correct."
+    },
+    {
+      "id": "d2",
+      "title": "Organization markup on the homepage",
+      "detail": "Valid Organization with url, logo and sameAs. Correct."
+    }
+  ]
+}

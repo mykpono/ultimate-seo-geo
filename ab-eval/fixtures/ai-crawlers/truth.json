@@ -1,6 +1,7 @@
 {
   "case": "ai-crawlers",
   "site_name": "Northwind Outdoor Gear (outdoor retailer with guides)",
+  "difficulty": "basic",
   "prompt": "Audit the website at {url} for SEO and AI-search visibility. List the problems you find, most important first, with the evidence for each and how to fix it. We especially want to be cited by ChatGPT search, Perplexity and Google's AI Overviews.",
   "issues": [
     {

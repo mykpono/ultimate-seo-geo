@@ -48,9 +48,15 @@ def _same_path(a: str, b: str) -> bool:
     return a.rstrip("/") == b.rstrip("/") if a != "/" and b != "/" else a == b
 
 
+def _matches(source: str, path: str) -> bool:
+    if "(" in source:
+        return bool(_source_regex(source).match(path))
+    return _same_path(source, path)
+
+
 def find_redirect(cfg: dict, path: str) -> tuple[str, int] | None:
     for rule in cfg.get("redirects", []):
-        if _same_path(rule["source"], path):
+        if _matches(rule["source"], path):
             return rule["destination"], 308 if rule.get("permanent", True) else 307
     return None
 
@@ -64,7 +70,10 @@ def extra_headers(cfg: dict, path: str) -> list[tuple[str, str]]:
 
 
 def resolve(site: Path, cfg: dict, path: str) -> tuple[str, object]:
-    """Return ("file", Path) | ("redirect", (location, status)) | ("missing", None)."""
+    """Return ("file", Path) | ("redirect", (location, status)) | ("missing", None).
+
+    Order follows Vercel: redirects, then the filesystem (with trailingSlash), then rewrites.
+    """
     redirect = find_redirect(cfg, path)
     if redirect:
         return "redirect", redirect
@@ -84,6 +93,13 @@ def resolve(site: Path, cfg: dict, path: str) -> tuple[str, object]:
         return "file", index
     if target.is_file():
         return "file", target
+    # Like Vercel, rewrites only apply when no file matched.
+    for rule in cfg.get("rewrites", []):
+        if _matches(rule["source"], path):
+            dest = (site / rule["destination"].lstrip("/")).resolve()
+            dest = dest / "index.html" if dest.is_dir() else dest
+            if dest.is_file():
+                return "file", dest
     return "missing", None
 
 
@@ -124,7 +140,7 @@ def make_handler(site: Path):
             base_url = self.server.base_url
             path = urlsplit(self.path).path or "/"
             kind, value = resolve(site, cfg, path)
-            headers = extra_headers(cfg, path)
+            headers = [(k, v.replace(PLACEHOLDER, base_url.rstrip("/"))) for k, v in extra_headers(cfg, path)]
             if kind == "redirect":
                 location, status = value
                 if location.startswith("/"):
@@ -168,7 +184,7 @@ def export(case: str, out: Path, base_url: str) -> None:
             continue
         dest = out / file.relative_to(site)
         dest.parent.mkdir(parents=True, exist_ok=True)
-        dest.write_bytes(file.read_bytes() if file.name in HIDDEN else render(file, base_url))
+        dest.write_bytes(render(file, base_url))  # vercel.json too: header values can carry {{BASE}}
 
 
 def main() -> None:

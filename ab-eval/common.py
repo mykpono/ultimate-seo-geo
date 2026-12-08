@@ -30,6 +30,7 @@ ALLOWED_TOOLS = ["Bash", "Read", "Write", "Edit", "Glob", "Grep", "WebFetch", "W
 SKILL_COPY_IGNORE = shutil.ignore_patterns(
     ".git", ".github", "ab-eval", "evals", "tests", "_local", "COMPANIES", "ultimate-seo-geo-workspace",
     ".axme-code", ".cursor", ".claude", "plugins", "chatgpt", "benchmarks", "__pycache__", "*.pyc",
+    "CLAUDE.md",
     "*.skill", ".mcp.json", "node_modules", "dist", ".DS_Store",
 )
 
@@ -61,11 +62,24 @@ def site_source(case: str, base_url: str) -> str:
 
 # ---------------------------------------------------------------- isolation
 
+PLUGIN_SKILL = Path("plugins") / SKILL_NAME / "skills" / SKILL_NAME
+
+
 def make_skill_copy(dest: Path, source: Path = REPO) -> Path:
-    """Copy the skill without the eval, tests or anything else that could leak answers."""
+    """Copy the skill as users install it, without anything that could leak answers.
+
+    When source is this repo, copy the shipped plugin tree (what setup-plugin.sh builds and
+    check-plugin-sync.py keeps equal to the root), minus evals/. That leaves out maintainer-only
+    files at the root, such as a local CLAUDE.md with session instructions. Any other source is
+    copied whole, minus SKILL_COPY_IGNORE.
+    """
     if dest.exists():
         shutil.rmtree(dest)
-    shutil.copytree(source, dest, ignore=SKILL_COPY_IGNORE, symlinks=False)
+    plugin = source / PLUGIN_SKILL
+    if plugin.is_dir():
+        shutil.copytree(plugin, dest, ignore=SKILL_COPY_IGNORE, symlinks=False)
+    else:
+        shutil.copytree(source, dest, ignore=SKILL_COPY_IGNORE, symlinks=False)
     if not (dest / "SKILL.md").exists():
         raise SystemExit(f"{source} has no SKILL.md; pass --skill-path to the skill's root")
     return dest

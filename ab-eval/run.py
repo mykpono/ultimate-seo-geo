@@ -82,6 +82,11 @@ def run_one(job: dict, args, skill_copy: Path, out_root: Path) -> dict:
     run_dir = out_root / case / f"{arm}-r{rep}"
     if (run_dir / "meta.json").exists() and not args.force:
         return json.loads((run_dir / "meta.json").read_text())
+    if run_dir.exists():  # a forced redo: drop the old grade, normalised text and artifacts with it
+        shutil.rmtree(run_dir)
+    stale_judge = out_root / "judge" / f"{case}-r{rep}.json"
+    if stale_judge.exists():
+        stale_judge.unlink()
     run_dir.mkdir(parents=True, exist_ok=True)
     prompt = load_truth(case)["prompt"].format(url=url)
     work = make_workdir(arm, skill_copy if arm == "B" else None)

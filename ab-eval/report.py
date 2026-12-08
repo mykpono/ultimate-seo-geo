@@ -133,10 +133,24 @@ def main() -> None:
             L.append(f"| {crit} | {num(mean(vals['A']), '{:.2f}')} | {num(mean(vals['B']), '{:.2f}')} |")
 
     cases = sorted({r["case"] for r in runs})
-    L += ["", "## Recall by case", "", "| Case | " + " | ".join(by_arm) + " |", "|---|" + "---|" * len(by_arm)]
+    difficulty = {c: load_truth(c).get("difficulty", "basic") for c in cases}
+    levels = sorted(set(difficulty.values()))
+    if len(levels) > 1:
+        L += ["", "## Recall by difficulty", "", "| Difficulty | " + " | ".join(by_arm) + " |",
+              "|---|" + "---|" * len(by_arm)]
+        for lvl in levels:
+            cells = [pct(mean([r["grade"]["recall"] for r in by_arm[a]
+                               if difficulty[r["case"]] == lvl and r["grade"]])) for a in by_arm]
+            L.append(f"| {lvl} | " + " | ".join(cells) + " |")
+        L.append("\nBasic cases plant problems visible in one page's HTML. Hard cases hide them in HTTP headers, "
+                 "Google's structured-data rules, JavaScript or old URLs, which is where a specialist skill "
+                 "should pull ahead.")
+
+    L += ["", "## Recall by case", "", "| Case | Difficulty | " + " | ".join(by_arm) + " |",
+          "|---|---|" + "---|" * len(by_arm)]
     for c in cases:
         cells = [pct(mean([r["grade"]["recall"] for r in by_arm[a] if r["case"] == c and r["grade"]])) for a in by_arm]
-        L.append(f"| {c} | " + " | ".join(cells) + " |")
+        L.append(f"| {c} | {difficulty[c]} | " + " | ".join(cells) + " |")
 
     L += ["", "## Each planted issue: how often it was found", "",
           "| Case | Issue | Severity | " + " | ".join(by_arm) + " |", "|---|---|---|" + "---|" * len(by_arm)]

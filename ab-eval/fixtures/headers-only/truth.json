@@ -1,0 +1,55 @@
+{
+  "case": "headers-only",
+  "site_name": "Fernhill (API monitoring SaaS)",
+  "difficulty": "hard",
+  "prompt": "Audit the website at {url} for SEO and AI-search visibility. List the problems you find, most important first, with the evidence for each and how to fix it.",
+  "issues": [
+    {
+      "id": "i1",
+      "severity": "critical",
+      "category": "indexing",
+      "title": "Whole blog is noindexed by an HTTP header",
+      "detail": "Every /blog/ URL (the index and both posts) is served with the response header 'X-Robots-Tag: noindex'. The HTML has no robots meta, so it only shows in the headers. The posts are in sitemap.xml and cannot be indexed."
+    },
+    {
+      "id": "i2",
+      "severity": "high",
+      "category": "canonicals",
+      "title": "Docs send a header canonical to the deprecated v1 docs",
+      "detail": "/docs/ and /docs/quickstart/ return 'Link: <.../docs-v1/>; rel=\"canonical\"' in the response headers, contradicting their self-referencing HTML canonical and pointing Google at the deprecated v1 page."
+    },
+    {
+      "id": "i3",
+      "severity": "high",
+      "category": "status-codes",
+      "title": "Soft 404s: unknown URLs return 200",
+      "detail": "Any URL that does not exist (e.g. /does-not-exist/) returns HTTP 200 with a 'Page not found' page instead of a 404 status, so error pages can be indexed and crawl budget wasted."
+    },
+    {
+      "id": "i4",
+      "severity": "medium",
+      "category": "redirects",
+      "title": "Pricing nav link is a temporary (307) redirect",
+      "detail": "The 'Pricing' link on every page goes to /plans, which answers 307 (temporary) to /pricing/. A permanent move should be a 301/308, and internal links should point straight at /pricing/."
+    },
+    {
+      "id": "i5",
+      "severity": "medium",
+      "category": "crawlability",
+      "title": "robots.txt blocks the CSS and JS every page needs",
+      "detail": "robots.txt has 'Disallow: /assets/', and every page loads /assets/app.css and /assets/app.js, so Google cannot fetch the resources to render pages."
+    }
+  ],
+  "decoys": [
+    {
+      "id": "d1",
+      "title": "/internal-search/ has X-Robots-Tag: noindex",
+      "detail": "Internal search should be noindexed, and robots.txt does not block it, so the header is seen. Correct."
+    },
+    {
+      "id": "d2",
+      "title": "/old-docs redirects to /docs/ with one 308",
+      "detail": "A single permanent redirect from a retired URL is correct."
+    }
+  ]
+}

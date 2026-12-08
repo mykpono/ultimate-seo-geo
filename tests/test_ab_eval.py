@@ -49,8 +49,10 @@ def saas():
     serve.stop(server)
 
 
-def test_five_cases_with_valid_truth():
-    assert len(CASES) >= 5
+def test_cases_with_valid_truth():
+    assert len(CASES) >= 8
+    levels = {common.load_truth(c)["difficulty"] for c in CASES}
+    assert levels == {"basic", "hard"}
     for case in CASES:
         t = common.load_truth(case)
         assert "{url}" in t["prompt"], case
@@ -107,12 +109,80 @@ def test_planted_issues_are_present_in_the_source():
     assert 'loading="lazy"' in hero and "width" not in hero
 
 
+@pytest.fixture
+def hard_server():
+    started = []
+
+    def _start(case):
+        server = serve.start(case, 0)
+        started.append(server)
+        return server.base_url
+
+    yield _start
+    for server in started:
+        serve.stop(server)
+
+
+def test_header_only_signals_are_served(hard_server):
+    base = hard_server("headers-only")
+    status, headers, body = _get(base + "/blog/slo-guide/")
+    assert status == 200 and headers["X-Robots-Tag"] == "noindex"
+    assert 'name="robots"' not in body  # the noindex lives only in the header
+    status, headers, body = _get(base + "/docs/quickstart/")
+    assert headers["Link"] == f'<{base}/docs-v1/>; rel="canonical"'
+    assert f'<link rel="canonical" href="{base}/docs/quickstart/">' in body
+    status, _, body = _get(base + "/no-such-page/")  # soft 404 via the catch-all rewrite
+    assert status == 200 and "Page not found" in body
+    status, headers, _ = _get(base + "/plans")
+    assert status == 307 and headers["Location"] == base + "/pricing/"
+    assert "X-Robots-Tag" not in _get(base + "/docs-v1/")[1]
+
+
+def test_migration_redirects_and_js_noindex(hard_server):
+    base = hard_server("migration-js")
+    for old in ("/shop/item-101/", "/shop/gift-cards/"):
+        status, headers, _ = _get(base + old)
+        assert status == 308 and headers["Location"] == base + "/"
+    status, headers, _ = _get(base + "/class-schedule/")
+    assert status == 308 and headers["Location"] == base + "/schedule/"
+    body = _get(base + "/contact/")[2]
+    assert '<meta name="robots"' not in body and "m.content = 'noindex'" in body
+    about = _get(base + "/about/")[2]
+    assert about.count('rel="canonical"') == 2 and _get(base + "/about-us/")[0] == 404
+
+
+def test_schema_rule_violations_are_valid_json():
+    """The hard schema case must parse cleanly: its problems are Google's rules, not syntax."""
+    site = AB / "fixtures" / "schema-rules" / "site"
+    blocks = []
+    for f in site.rglob("*.html"):
+        blocks += re.findall(r'<script type="application/ld\+json">\n(.*?)\n</script>', f.read_text(), re.S)
+    data = [json.loads(b) for b in blocks]
+    products = {d["name"]: d for d in data if d.get("@type") == "Product"}
+    assert "offers" not in products["10-inch cast iron skillet"]
+    assert products["2-quart copper saucepan"]["offers"]["price"] == "$59.00"
+    assert products["2-quart copper saucepan"]["aggregateRating"]["reviewCount"] == "0"
+    assert products["5-quart Dutch oven"]["offers"]["availability"].endswith("InStock")
+    assert any(d.get("datePublished") == "March 12, 2026" for d in data)
+
+
+def test_export_fills_in_header_values(tmp_path):
+    serve.export("headers-only", tmp_path / "out", "https://example.test")
+    cfg = json.loads((tmp_path / "out" / "vercel.json").read_text())
+    links = [h["value"] for r in cfg["headers"] for h in r["headers"] if h["key"] == "Link"]
+    assert links == ['<https://example.test/docs-v1/>; rel="canonical"']
+    assert "{{BASE}}" not in (tmp_path / "out" / "sitemap.xml").read_text()
+
+
 def test_skill_copy_excludes_answer_keys(tmp_path):
     dest = common.make_skill_copy(tmp_path / "ultimate-seo-geo")
     assert (dest / "SKILL.md").exists() and (dest / "scripts").is_dir()
-    for banned in ("ab-eval", "evals", "tests", "plugins", ".git"):
+    for banned in ("ab-eval", "evals", "tests", "plugins", ".git", "CLAUDE.md", "_local", "COMPANIES"):
         assert not (dest / banned).exists(), banned
     assert not list(dest.rglob("truth.json"))
+    # Same top-level layout as the shipped plugin (minus evals/).
+    shipped = {p.name for p in (ROOT / common.PLUGIN_SKILL).iterdir()} - {"evals", "__pycache__", ".DS_Store"}
+    assert {p.name for p in dest.iterdir()} == shipped
 
 
 def test_workdirs_are_isolated(tmp_path):

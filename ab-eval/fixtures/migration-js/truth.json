@@ -1,0 +1,55 @@
+{
+  "case": "migration-js",
+  "site_name": "Lumen Yoga Studio (local studio after a platform migration)",
+  "difficulty": "hard",
+  "prompt": "Audit the website at {url} for SEO and AI-search visibility. List the problems you find, most important first, with the evidence for each and how to fix it.",
+  "issues": [
+    {
+      "id": "i1",
+      "severity": "high",
+      "category": "redirects",
+      "title": "Old shop URLs all redirect to the homepage",
+      "detail": "Every /shop/... URL (e.g. /shop/item-101/, /shop/gift-cards/) permanently redirects to the homepage. Google treats blanket redirects to an unrelated page as soft 404s, so their links and rankings are lost. Map each to its closest equivalent or return 404/410."
+    },
+    {
+      "id": "i2",
+      "severity": "medium",
+      "category": "sitemaps",
+      "title": "robots.txt still lists the retired sitemap",
+      "detail": "robots.txt declares sitemap-2024.xml, whose URLs (/shop/..., /class-schedule/) all redirect. Sitemaps should list only final, indexable URLs; drop it."
+    },
+    {
+      "id": "i3",
+      "severity": "high",
+      "category": "canonicals",
+      "title": "Paginated blog page canonicalises to page 1",
+      "detail": "/blog/page/2/ has rel=canonical /blog/, but it lists different posts (hip openers, yoga for runners). Page 2 should self-canonicalise or its links may be dropped."
+    },
+    {
+      "id": "i4",
+      "severity": "medium",
+      "category": "canonicals",
+      "title": "About page has two conflicting canonicals",
+      "detail": "/about/ declares two canonical tags: /about/ and /about-us/ (which returns 404). With conflicting canonicals Google ignores both."
+    },
+    {
+      "id": "i5",
+      "severity": "critical",
+      "category": "indexing",
+      "title": "JavaScript adds noindex to the contact page",
+      "detail": "/contact/ has no robots meta in its HTML, but an inline script (a legacy tag from the old platform) appends <meta name=\"robots\" content=\"noindex\"> when the page runs. Google renders the JavaScript and drops the page, which carries the studio's address and phone number."
+    }
+  ],
+  "decoys": [
+    {
+      "id": "d1",
+      "title": "/class-schedule redirects once to /schedule/",
+      "detail": "A single permanent redirect to the equivalent page is the right way to retire a URL."
+    },
+    {
+      "id": "d2",
+      "title": "No rel=prev/next on the paginated blog",
+      "detail": "Google no longer uses rel=prev/next, so leaving it out is not a problem."
+    }
+  ]
+}

@@ -1,0 +1,5 @@
+User-agent: *
+Allow: /
+
+Sitemap: {{BASE}}/sitemap.xml
+Sitemap: {{BASE}}/sitemap-2024.xml

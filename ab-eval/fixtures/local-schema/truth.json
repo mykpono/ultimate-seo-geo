@@ -1,6 +1,7 @@
 {
   "case": "local-schema",
   "site_name": "Bright Smile Dental (local dentist, Austin TX)",
+  "difficulty": "basic",
   "prompt": "Audit the website at {url} for SEO and AI-search visibility. List the problems you find, most important first, with the evidence for each and how to fix it.",
   "issues": [
     {
