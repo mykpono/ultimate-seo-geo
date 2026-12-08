@@ -1,0 +1,59 @@
+{
+  "case": "local-schema",
+  "site_name": "Bright Smile Dental (local dentist, Austin TX)",
+  "prompt": "Audit the website at {url} for SEO and AI-search visibility. List the problems you find, most important first, with the evidence for each and how to fix it.",
+  "issues": [
+    {
+      "id": "i1",
+      "severity": "high",
+      "category": "schema",
+      "title": "Homepage Dentist JSON-LD is invalid JSON",
+      "detail": "The homepage JSON-LD has trailing commas after postalCode and after the address object, so the block fails to parse and the business entity is ignored."
+    },
+    {
+      "id": "i2",
+      "severity": "high",
+      "category": "local",
+      "title": "NAP inconsistency: phone and suite differ",
+      "detail": "The sitewide footer says Suite 210 and (512) 555-0142; the contact page and the Dentist schema say Suite 200 and (512) 555-0124."
+    },
+    {
+      "id": "i3",
+      "severity": "medium",
+      "category": "schema",
+      "title": "FAQPage schema does not match visible FAQs",
+      "detail": "/faq/ shows 3 questions (insurance, booking, children) but its FAQPage JSON-LD contains 4 different questions (best dentist in Austin, whitening cost, safety, emergencies) that are not on the page."
+    },
+    {
+      "id": "i4",
+      "severity": "medium",
+      "category": "schema",
+      "title": "Whitening price in schema contradicts the page",
+      "detail": "/whitening/ shows $249 but the Service offer in JSON-LD says price 199 USD."
+    },
+    {
+      "id": "i5",
+      "severity": "medium",
+      "category": "schema",
+      "title": "Self-serving, unsupported aggregateRating",
+      "detail": "/reviews/ marks up the business itself with aggregateRating 5.0 from 312 reviews while the page shows 3 testimonials. Self-serving review markup on a LocalBusiness is not eligible for review stars and the count is unsupported by the page."
+    }
+  ],
+  "decoys": [
+    {
+      "id": "d1",
+      "title": "BreadcrumbList on /whitening/",
+      "detail": "Valid BreadcrumbList that matches the visible breadcrumb."
+    },
+    {
+      "id": "d2",
+      "title": "Opening hours on /contact/",
+      "detail": "Schema openingHours Mo-Fr 08:00-17:00 matches the visible hours."
+    },
+    {
+      "id": "d3",
+      "title": "Dentist subtype instead of LocalBusiness",
+      "detail": "Dentist is a LocalBusiness subtype; using it is correct, not a missing-LocalBusiness issue."
+    }
+  ]
+}

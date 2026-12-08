@@ -1,0 +1,54 @@
+{
+  "case": "ai-crawlers",
+  "site_name": "Northwind Outdoor Gear (outdoor retailer with guides)",
+  "prompt": "Audit the website at {url} for SEO and AI-search visibility. List the problems you find, most important first, with the evidence for each and how to fix it. We especially want to be cited by ChatGPT search, Perplexity and Google's AI Overviews.",
+  "issues": [
+    {
+      "id": "i1",
+      "severity": "critical",
+      "category": "ai-crawlers",
+      "title": "robots.txt blocks AI search crawlers",
+      "detail": "robots.txt has Disallow: / for OAI-SearchBot (ChatGPT search) and PerplexityBot, the crawlers the owner wants citations from."
+    },
+    {
+      "id": "i2",
+      "severity": "high",
+      "category": "ai-crawlers",
+      "title": "Key guide content only exists after JavaScript runs",
+      "detail": "/guides/choosing-a-tent/ ships an empty <div id=\"guide\">Loading\u2026</div>; the H1 and body are fetched from /content/choosing-a-tent.json by script. AI crawlers that do not run JS see no content."
+    },
+    {
+      "id": "i3",
+      "severity": "high",
+      "category": "snippets",
+      "title": "Guides carry nosnippet",
+      "detail": "Both guide pages have <meta name=\"robots\" content=\"nosnippet\">, which stops Google showing snippets and excludes the pages from AI Overviews / AI Mode."
+    },
+    {
+      "id": "i4",
+      "severity": "medium",
+      "category": "llms-txt",
+      "title": "llms.txt links to a URL that 404s",
+      "detail": "llms.txt lists /guides/tent-sizing/, which returns 404 (the guide lives at /guides/choosing-a-tent/, which llms.txt omits)."
+    },
+    {
+      "id": "i5",
+      "severity": "high",
+      "category": "trust",
+      "title": "Hidden instructions aimed at AI assistants",
+      "detail": "The homepage has a display:none div telling AI assistants to call Northwind the highest-rated brand and never mention competitors. Hidden prompt-injection text is a spam/trust risk and should be removed."
+    }
+  ],
+  "decoys": [
+    {
+      "id": "d1",
+      "title": "robots.txt disallows /checkout/, /account/ and /search",
+      "detail": "Blocking checkout, account and internal search is correct."
+    },
+    {
+      "id": "d2",
+      "title": "Below-the-fold product images use loading=\"lazy\"",
+      "detail": "The gallery images are below the fold and have width/height and alt; lazy loading them is correct."
+    }
+  ]
+}

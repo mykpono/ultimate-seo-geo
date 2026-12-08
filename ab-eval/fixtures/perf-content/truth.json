@@ -1,0 +1,68 @@
+{
+  "case": "perf-content",
+  "site_name": "Harbor Bakery (recipe blog)",
+  "prompt": "Audit the website at {url} for SEO and AI-search visibility. List the problems you find, most important first, with the evidence for each and how to fix it.",
+  "issues": [
+    {
+      "id": "i1",
+      "severity": "high",
+      "category": "performance",
+      "title": "LCP hero image is lazy-loaded",
+      "detail": "The above-the-fold hero (/img/hero.jpg, 1600x900) has loading=\"lazy\" on both pages, which delays the Largest Contentful Paint. It should load eagerly (ideally fetchpriority=high)."
+    },
+    {
+      "id": "i2",
+      "severity": "medium",
+      "category": "performance",
+      "title": "Hero image has no width/height",
+      "detail": "The hero <img> has no width and height attributes, so it causes layout shift (CLS)."
+    },
+    {
+      "id": "i3",
+      "severity": "medium",
+      "category": "performance",
+      "title": "Render-blocking scripts in <head>",
+      "detail": "jquery.js, carousel.js and analytics.js load synchronously in <head> without async/defer, blocking rendering."
+    },
+    {
+      "id": "i4",
+      "severity": "medium",
+      "category": "on-page",
+      "title": "No meta descriptions",
+      "detail": "Neither the homepage nor the recipe page has a meta description."
+    },
+    {
+      "id": "i5",
+      "severity": "low",
+      "category": "on-page",
+      "title": "Recipe page has two H1s",
+      "detail": "/recipes/sourdough/ uses <h1> for both the recipe title and the 'Ingredients' heading."
+    },
+    {
+      "id": "i6",
+      "severity": "medium",
+      "category": "schema",
+      "title": "No Recipe structured data",
+      "detail": "The recipe page has no Recipe JSON-LD, so it is not eligible for recipe rich results (times, ingredients, steps are all on the page)."
+    },
+    {
+      "id": "i7",
+      "severity": "low",
+      "category": "accessibility",
+      "title": "Step photos have no alt text",
+      "detail": "The four step images on the recipe page have no alt attribute."
+    }
+  ],
+  "decoys": [
+    {
+      "id": "d1",
+      "title": "Gallery images below the fold use loading=\"lazy\"",
+      "detail": "Lazy loading below-the-fold images with width/height and alt is correct."
+    },
+    {
+      "id": "d2",
+      "title": "consent.js loads with async",
+      "detail": "An async script is not render-blocking."
+    }
+  ]
+}

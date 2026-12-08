@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>{{BASE}}/</loc></url>
+  <url><loc>{{BASE}}/en/</loc></url>
+  <url><loc>{{BASE}}/de/</loc></url>
+  <url><loc>{{BASE}}/fr/</loc></url>
+  <url><loc>{{BASE}}/en/teas/</loc></url>
+  <url><loc>{{BASE}}/de/tees/</loc></url>
+  <url><loc>{{BASE}}/fr/thes/</loc></url>
+</urlset>
