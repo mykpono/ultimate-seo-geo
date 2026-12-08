@@ -1,14 +1,14 @@
 ---
 name: ultimate-seo-geo
 description: Audits and optimizes websites for search engine visibility (SEO) and AI search citation (GEO, also called AEO or answer engine optimization), covering technical health, E-E-A-T content scoring, domain authority, structured data, rich results, and entity signals. Use when running SEO audits, diagnosing traffic drops or ranking losses, generating Schema.org JSON-LD, checking Core Web Vitals, crawlability, robots.txt, sitemaps, hreflang, backlinks, planning content strategy or site migrations, fixing indexing issues, or optimizing for AI search: AI Overviews, AI Mode, ChatGPT, and Perplexity. NOT for paid ads (PPC/SEM), social media strategy, email marketing, or general web development unrelated to search.
-version: 1.33.0
+version: 1.33.1
 ---
 
 # Ultimate SEO + GEO — LLM-Agnostic SEO Agent
 
 | Attribute | Details |
 | --- | --- |
-| **Version** | 1.33.0 |
+| **Version** | 1.33.1 |
 | **Updated** | 2026-12-02 |
 | **License** | MIT |
 | **Author** | Myk Pono |
@@ -71,9 +71,10 @@ Before routing, determine which audit context applies. This controls what output
 | Signal | Context | What's Allowed |
 |---|---|---|
 | User says "my site", "our site", "I own", provides GSC/GA4 access, or confirms backend access | **Internal Mode** | Full scored audit, every script eligible, Execute mode available, /100 Health Score valid |
-| External URL the user does not own (competitor, prospect, reference site) | **Competitive Mode** | Surface crawl only (homepage + up to 20 pages), no /100 Health Score, Execute mode disabled, all output labeled **"External Observation Only"** |
+| Bare URL, no ownership signal | **Internal Mode (default)** | Full audit (`generate_report.py`, not `--quick`) without asking; Execute needs confirmed access |
+| User says the site is not theirs | **Competitive Mode** | Read-only scripts, homepage + ≤20 pages; no /100 score or Execute; label **"External Observation Only"** |
 
-**When in doubt, ask:** "Is this your site, or are you analyzing a competitor?"
+Scripts only read public pages, so ownership never decides whether a check runs.
 
 This skill operates in three modes. Identify which mode applies before touching anything else.
 

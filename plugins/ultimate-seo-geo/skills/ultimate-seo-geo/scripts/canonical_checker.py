@@ -93,6 +93,52 @@ def _extract_canonical_data(html: str, url: str, response_headers: dict) -> dict
     }
 
 
+def graph_canonical_issues(graph: dict, skip_url: str = "") -> list:
+    """Canonical problems on the pages a site_graph.py crawl fetched (the homepage
+    check alone never sees them): HTML vs HTTP-header disagreement, noindex with a
+    canonical elsewhere, and pages that canonicalise to another URL."""
+    import site_graph  # local import: the single-page path does not need it
+    skip = site_graph.page_key(skip_url) if skip_url else None
+    conflict, noindex_away, away = [], [], []
+    for key, page in (graph.get("pages") or {}).items():
+        if key == skip or page.get("status") not in (None, 200) or page.get("redirected"):
+            continue
+        html_c, http_c = page.get("canonical"), page.get("http_canonical")
+        if html_c and http_c and site_graph.page_key(html_c) != site_graph.page_key(http_c):
+            conflict.append(f"{page['url']} (HTML → {html_c}, header → {http_c})")
+        target = next((c for c in (http_c, html_c) if c and site_graph.page_key(c) != key), None)
+        if not target:
+            continue
+        robots = f"{page.get('robots_meta') or ''} {page.get('x_robots_tag') or ''}".lower()
+        (noindex_away if "noindex" in robots else away).append(f"{page['url']} → {target}")
+    issues = []
+    if conflict:
+        issues.append({
+            "severity": "high",
+            "finding": f"{len(conflict)} crawled page(s) declare different canonicals in the HTML and "
+                       f"the HTTP Link header (e.g. {conflict[0]}). Google may ignore both.",
+            "fix": "Send one canonical: make the Link header and the <link rel=\"canonical\"> agree, or drop one.",
+            "examples": conflict[:10],
+        })
+    if noindex_away:
+        issues.append({
+            "severity": "high",
+            "finding": f"{len(noindex_away)} crawled page(s) are noindex and canonicalise to another URL "
+                       f"(e.g. {noindex_away[0]}): mixed signals.",
+            "fix": "Use one signal per page: either noindex, or a canonical to the preferred URL.",
+            "examples": noindex_away[:10],
+        })
+    if away:
+        issues.append({
+            "severity": "warning",
+            "finding": f"{len(away)} crawled page(s) canonicalise to another URL (e.g. {away[0]}). "
+                       "Paginated pages (page 2, 3…) and distinct content should canonicalise to themselves.",
+            "fix": "Keep a cross-page canonical only on true duplicates; point every other page at itself.",
+            "examples": away[:10],
+        })
+    return issues
+
+
 def check_canonical(url: str, timeout: int = 12) -> dict:
     """
     Validate canonical tag for a single URL.
@@ -643,6 +689,7 @@ def main():
                         help="Concurrent workers (default: 5)")
     parser.add_argument("--timeout", "-t", type=int, default=12,
                         help="Request timeout in seconds (default: 12)")
+    parser.add_argument("--graph", help="site_graph.py output: also check canonicals on every crawled page")
 
     args = parser.parse_args()
 
@@ -653,6 +700,17 @@ def main():
         )
     else:
         result = check_canonical(args.url, timeout=args.timeout)
+        if args.graph and not result.get("error"):
+            import site_graph
+            try:
+                extra = graph_canonical_issues(site_graph.load_graph(args.graph), args.url)
+            except (OSError, ValueError) as exc:
+                extra = []
+                result.setdefault("warnings", []).append({"type": "graph_unreadable", "detail": str(exc)})
+            result["issues"].extend(extra)
+            result["crawled_pages_checked"] = True
+            penalty = {"critical": 30, "high": 20, "warning": 10}
+            result["score"] = max(0, result.get("score", 100) - sum(penalty.get(i["severity"], 0) for i in extra))
 
     if args.json:
         print(json.dumps(result, indent=2, default=str))

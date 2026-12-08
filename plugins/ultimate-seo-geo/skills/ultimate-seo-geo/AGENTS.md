@@ -2,7 +2,7 @@
 
 | Attribute | Details |
 | --- | --- |
-| **Version** | 1.33.0 |
+| **Version** | 1.33.1 |
 | **Updated** | 2026-12-02 |
 | **License** | MIT |
 | **Author** | Myk Pono |
@@ -63,9 +63,10 @@ What to read, what to run, which procedure file has the detail. Full script inde
 | Signal | Context | What's Allowed |
 |---|---|---|
 | User says "my site", "our site", "I own" | **Internal Mode** | Full scored audit, all scripts, Execute mode, /100 Health Score |
-| External URL the user does not own | **Competitive Mode** | Surface crawl only (homepage + up to 20 pages), no /100 Health Score, output labeled "External Observation Only" |
+| A URL with no ownership signal | **Internal Mode (default)** | Full scored audit with `generate_report.py` (not `--quick`); don't ask first; Execute waits for confirmed access |
+| User says the site is not theirs | **Competitive Mode** | Read-only scripts on homepage + up to 20 pages, no /100 Health Score, output labeled "External Observation Only" |
 
-**When in doubt, ask:** "Is this your site, or are you analyzing a competitor?"
+Ownership never decides whether a check runs (every script only reads public pages); it decides the score label and Execute mode.
 
 ### The Three Modes
 

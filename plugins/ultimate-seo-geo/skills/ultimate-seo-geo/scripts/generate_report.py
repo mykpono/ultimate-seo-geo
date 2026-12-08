@@ -1191,6 +1191,8 @@ def collect_data(
     sitemap_args = [url]
     if graph_path:
         sitemap_args += ["--lastmod", "--no-page-dates", "--structure", "--reconcile", graph_path]
+        if not crawl_deep:
+            canonical_args += ["--graph", graph_path]
         structure_args = [url, "--graph", graph_path]
     else:
         structure_args = [url]

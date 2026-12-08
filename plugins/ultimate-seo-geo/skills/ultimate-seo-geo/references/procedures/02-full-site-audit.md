@@ -166,7 +166,7 @@ For a 3-finding excerpt showing the output format, see `references/audit-output-
 
 1. Every Critical and High finding has Evidence from script output or an observed page; otherwise downgrade it to Medium.
 2. No duplicates: run `finding_verifier.py` when findings came from more than one source.
-3. Scope: a scored audit only for a site the user owns; a competitor's site is labelled "External Observation Only" and not scored.
+3. Scope: a URL with no ownership signal gets this full scored audit (run it, don't ask first). Only a site the user says is not theirs is labelled "External Observation Only" and not scored.
 4. Every fix names the page, element, file or template to change.
 5. No authority-claiming YMYL schema (MedicalWebPage, LegalService, FinancialProduct and similar) without verified credentials.
 6. No 10+ page changes with no ranking effect (removing `keywords` meta, cosmetic HTML).

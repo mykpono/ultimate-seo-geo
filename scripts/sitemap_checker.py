@@ -511,13 +511,19 @@ def reconcile_with_graph(entries: list[dict], graph: dict) -> tuple[dict, list[d
     sm_keys = {site_graph.page_key(e["url"]): e["url"] for e in entries}
     failed = {site_graph.page_key(f["url"]): f for f in crawl.get("failed", [])}
 
+    canonical_conflict = []
     crawled_not_listed, redirected, noindex, canonical_elsewhere, non_200, unreached = [], [], [], [], [], []
     listable = []
     for key, page in pages.items():
         listed = key in sm_keys
-        robots = (page.get("robots_meta") or "").lower()
-        canon = page.get("canonical")
+        # A noindex or canonical counts whether it is in the HTML or in a response header.
+        robots = f"{page.get('robots_meta') or ''} {page.get('x_robots_tag') or ''}".lower()
+        html_canon, http_canon = page.get("canonical"), page.get("http_canonical")
+        canon = next((c for c in (http_canon, html_canon)
+                      if c and site_graph.page_key(c) != key), html_canon or http_canon)
         canon_key = site_graph.page_key(canon) if canon else None
+        if html_canon and http_canon and site_graph.page_key(html_canon) != site_graph.page_key(http_canon):
+            canonical_conflict.append({"url": page["url"], "html": html_canon, "header": http_canon})
         can_list = (page.get("status") == 200 and not page.get("redirected") and "noindex" not in robots
                     and (canon_key is None or canon_key == key))
         if can_list:
@@ -536,7 +542,9 @@ def reconcile_with_graph(entries: list[dict], graph: dict) -> tuple[dict, list[d
         if key in sm_keys and (f.get("status") or 0) >= 400:
             non_200.append({"url": sm_keys[key], "status": f.get("status")})
     if crawl.get("complete"):
-        unreached = [u for k, u in sm_keys.items() if k not in pages and k not in failed and site_graph.is_page_url(u)]
+        # A page reached through a redirect is reached: count each crawled page's final URL too.
+        reached = set(pages) | {site_graph.page_key(p["final_url"]) for p in pages.values() if p.get("final_url")}
+        unreached = [u for k, u in sm_keys.items() if k not in reached and k not in failed and site_graph.is_page_url(u)]
 
     result = {
         "graph_site": graph.get("site"),
@@ -547,6 +555,7 @@ def reconcile_with_graph(entries: list[dict], graph: dict) -> tuple[dict, list[d
         "sitemap_redirect": {"count": len(redirected), "examples": redirected[:10]},
         "sitemap_noindex": {"count": len(noindex), "examples": noindex[:10]},
         "sitemap_canonicalised_elsewhere": {"count": len(canonical_elsewhere), "examples": canonical_elsewhere[:10]},
+        "canonical_header_conflict": {"count": len(canonical_conflict), "examples": canonical_conflict[:10]},
         "sitemap_non_200": {"count": len(non_200), "examples": non_200[:10]},
         "sitemap_unreached_by_crawl": {"count": len(unreached), "examples": sorted(unreached)[:10], "status": "complete" if crawl.get("complete") else "inconclusive"},
         "not_crawled": sum(1 for k in sm_keys if k not in pages),
@@ -579,8 +588,12 @@ def reconcile_with_graph(entries: list[dict], graph: dict) -> tuple[dict, list[d
         issues.append({"severity": "warning", "finding": f"{len(crawled_not_listed)} crawled, indexable page(s) are not in the sitemap (e.g. {', '.join(sorted(crawled_not_listed)[:3])}).",
                        "fix": "Add them, or confirm they are meant to be unlisted; Search Console reports 'Indexed, not submitted in sitemap' for these."})
     if noindex:
-        issues.append({"severity": "high", "finding": f"{len(noindex)} sitemap URL(s) carry a noindex robots meta (e.g. {noindex[0]}).",
+        issues.append({"severity": "high", "finding": f"{len(noindex)} sitemap URL(s) are noindexed by a robots meta tag or X-Robots-Tag header (e.g. {noindex[0]}).",
                        "fix": "A sitemap is a list of pages to index; remove noindex pages from it (or drop the noindex)."})
+    if canonical_conflict:
+        c = canonical_conflict[0]
+        issues.append({"severity": "high", "finding": f"{len(canonical_conflict)} page(s) declare different canonicals in the HTML and in the HTTP Link header (e.g. {c['url']}: HTML {c['html']}, header {c['header']}).",
+                       "fix": "Declare one canonical. With conflicting signals Google may ignore both or pick the header target; remove the stray Link header or make both agree."})
     if canonical_elsewhere:
         issues.append({"severity": "warning", "finding": f"{len(canonical_elsewhere)} sitemap URL(s) canonicalise to another URL (e.g. {canonical_elsewhere[0]['url']} -> {canonical_elsewhere[0]['canonical']}).",
                        "fix": "List the canonical URL instead; Search Console reports these as 'Duplicate, submitted URL not selected as canonical'."})

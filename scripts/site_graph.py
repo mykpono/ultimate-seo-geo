@@ -663,6 +663,17 @@ def _main_text(soup) -> str:
     return root.get_text(separator=" ", strip=True)
 
 
+def link_header_canonical(link_header: str | None, base_url: str) -> str | None:
+    """The rel="canonical" target of an HTTP Link header, absolute; None when absent."""
+    if not link_header:
+        return None
+    for part in link_header.split(","):
+        m = re.match(r'\s*<([^>]+)>\s*;(.*)$', part)
+        if m and re.search(r'rel\s*=\s*"?[^";]*\bcanonical\b', m.group(2), re.I):
+            return urljoin(base_url, m.group(1).strip())
+    return None
+
+
 def extract_page(html: str, url: str, site_host: str, base_url: str | None = None) -> dict:
     """Structural facts about one fetched page, links annotated by region.
 
@@ -808,6 +819,7 @@ def crawl(site_url: str, max_pages: int = 100, max_depth: int = 3, timeout: int 
             page["content_type"] = res["headers"].get("content-type")
             page["last_modified_header"] = res["headers"].get("last-modified")
             page["x_robots_tag"] = res["headers"].get("x-robots-tag")
+            page["http_canonical"] = link_header_canonical(res["headers"].get("link"), res["final_url"])
             pages[key] = page
             for link in page["out_links"]:
                 if not link["internal"] or not is_page_url(link["href"]):

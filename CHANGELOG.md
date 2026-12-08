@@ -1,5 +1,33 @@
 # Changelog
 
+## [1.33.1] - 2026-12-08
+
+A full audit now runs by default and catches the indexing faults it used to miss. Patch per
+D-020: behaviour fixes plus additive output keys; the Health Score weights are unchanged.
+
+### Fixed
+- **A bare URL gets the full audit.** SKILL.md and AGENTS.md sent a URL with no ownership
+  signal to Competitive Mode, so the agent did a surface pass and skipped the scripts. It now
+  runs the full scored audit (`generate_report.py`, not `--quick`) without asking. Only a site
+  the user says is not theirs is labelled "External Observation Only". Ownership never decides
+  whether a check runs, since every script only reads public pages.
+- **Sitemap honours `X-Robots-Tag`.** The sitemap/crawl reconcile counted only the robots meta
+  tag, so URLs noindexed by a response header were missed. `site_graph.py` now also records the
+  canonical sent in an HTTP `Link` header (`http_canonical`), and sitemap URLs reached through a
+  redirect are no longer reported as unreached.
+- **HTML and header canonicals that disagree** are a High finding, in the sitemap reconcile
+  (`canonical_header_conflict`) and in the canonical check.
+- **Canonicals on crawled pages.** In a full report `canonical_checker.py` reads the site graph
+  (`--graph`), so it flags canonical conflicts, noindex plus a canonical elsewhere, and pages
+  that canonicalise to another URL (such as blog page 2 pointing at page 1), not only the
+  homepage.
+- **Soft-404 probe.** `broken_links.py` requests a URL that cannot exist; a 200 answer is a High
+  finding (`soft-404-unknown-urls`).
+- **robots.txt blocking CSS/JS.** `robots_checker.py` lists same-host stylesheets and scripts on
+  the homepage that Googlebot may not fetch (`blocked_render_assets`), a High finding.
+- **Severities.** Missing Open Graph tags (social link previews) and a missing Organization
+  node or `sameAs` were Critical and crowded out real indexing faults. They are now warnings.
+
 ## [1.33.0] - 2026-12-03
 
 Mobile view now checks more than the audited page. Minor per D-020: a new capability with
