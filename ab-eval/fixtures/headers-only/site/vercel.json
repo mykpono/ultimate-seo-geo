@@ -2,12 +2,12 @@
   "trailingSlash": true,
   "redirects": [
     {
-      "source": "/plans",
+      "source": "/plans/",
       "destination": "/pricing/",
       "permanent": false
     },
     {
-      "source": "/old-docs",
+      "source": "/old-docs/",
       "destination": "/docs/",
       "permanent": true
     }

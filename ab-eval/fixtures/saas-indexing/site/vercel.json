@@ -2,7 +2,7 @@
   "trailingSlash": true,
   "redirects": [
     {
-      "source": "/old-pricing",
+      "source": "/old-pricing/",
       "destination": "/pricing-2023/",
       "permanent": true
     },

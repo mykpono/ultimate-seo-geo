@@ -22,6 +22,7 @@ answer key, and none of the maintainer-only root files (such as a local
 |---|---|
 | `fixtures/<case>/site/` | A small static website with known problems planted in it, and `vercel.json` for its redirects |
 | `fixtures/<case>/truth.json` | The audit prompt, the planted **issues** (with severity) and the **decoys**: things that look wrong but are correct |
+| `check_deploy.py` | Confirms deployed fixtures behave exactly like the local server (status, redirects, SEO headers) before a `--base-url` run |
 | `serve.py` | Serves a fixture locally and applies `vercel.json` (redirects incl. 307s and `(.*)` sources, headers, rewrites, `trailingSlash`) the way a deploy would. `--export` writes a deployable copy |
 | `run.py` | Runs every case × arm × repetition headless and saves transcripts, reports and cost |
 | `grade.py` | A grader model matches each report to the answer key. Every "found" needs a quote that really appears in the report |
@@ -102,16 +103,31 @@ bound. `report.py` adds this warning to the report.
 For the real comparison, deploy each fixture and pass a URL template:
 
 ```bash
-python3 ab-eval/serve.py saas-indexing --export ab-eval/dist/saas-indexing \
-    --base-url https://abeval-saas-indexing.vercel.app
-# deploy ab-eval/dist/saas-indexing (vercel.json carries the redirects), repeat per case, then:
+for c in $(ls ab-eval/fixtures); do
+  python3 ab-eval/serve.py $c --export ab-eval/dist/abeval-$c --base-url https://abeval-$c.vercel.app
+  (cd ab-eval/dist/abeval-$c && vercel deploy --prod --yes)   # vercel.json carries redirects, headers, rewrites
+done
+python3 ab-eval/check_deploy.py --base-url 'https://abeval-{case}.vercel.app'   # must print OK for every case
 python3 ab-eval/run.py --base-url 'https://abeval-{case}.vercel.app' --reps 3
 ```
 
-Deployed fixtures should not be indexed by real search engines. Use a preview
-deployment, or add an `X-Robots-Tag: noindex` header in `vercel.json` after
-exporting. Don't put that header in the fixture source, because it would
-become a finding of its own.
+`check_deploy.py` requests every page, file and redirect source from both the
+local server and the deployed site, without following redirects. It compares
+status, redirect target, `X-Robots-Tag` and `Link`. If any of these differ,
+the agent sees a different site than the answer key describes. Don't run
+against a deploy that fails the check.
+
+**Vercel quirks the fixtures rely on:** with `"trailingSlash": true`, Vercel
+308s any extensionless path to its slash form *before* applying `redirects`,
+and it matches redirect sources exactly. So write redirect sources and
+internal links in the slash form (`/plans/`, not `/plans`). The trailing-slash
+redirect carries no custom headers. `serve.py` copies all of this, and
+`check_deploy.py` catches any drift.
+
+The deployed sites are public, and their robots.txt files allow crawling.
+That's deliberate, because blocking would change what the agent sees. Delete
+the `abeval-*` projects when you are done. Don't add an `X-Robots-Tag` header
+to hide them: it would become a finding in every case.
 
 ## Reading the result
 

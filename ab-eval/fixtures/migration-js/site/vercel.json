@@ -2,7 +2,7 @@
   "trailingSlash": true,
   "redirects": [
     {
-      "source": "/class-schedule",
+      "source": "/class-schedule/",
       "destination": "/schedule/",
       "permanent": true
     },

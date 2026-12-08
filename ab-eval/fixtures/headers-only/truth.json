@@ -30,7 +30,7 @@
       "severity": "medium",
       "category": "redirects",
       "title": "Pricing nav link is a temporary (307) redirect",
-      "detail": "The 'Pricing' link on every page goes to /plans, which answers 307 (temporary) to /pricing/. A permanent move should be a 301/308, and internal links should point straight at /pricing/."
+      "detail": "The 'Pricing' link on every page goes to /plans/, which answers 307 (temporary) to /pricing/. A permanent move should be a 301/308, and internal links should point straight at /pricing/."
     },
     {
       "id": "i5",
@@ -48,7 +48,7 @@
     },
     {
       "id": "d2",
-      "title": "/old-docs redirects to /docs/ with one 308",
+      "title": "/old-docs/ redirects to /docs/ with one 308",
       "detail": "A single permanent redirect from a retired URL is correct."
     }
   ]

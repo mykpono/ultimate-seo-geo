@@ -23,7 +23,7 @@
       "severity": "medium",
       "category": "redirects",
       "title": "Sitewide nav link goes through a redirect chain",
-      "detail": "The nav 'Pricing' link on every page points to /old-pricing, which permanently redirects to /pricing-2023/, which permanently redirects to /pricing/ (two hops). Link directly to /pricing/."
+      "detail": "The nav 'Pricing' link on every page points to /old-pricing/, which permanently redirects to /pricing-2023/, which permanently redirects to /pricing/ (two hops). Link directly to /pricing/."
     },
     {
       "id": "i4",

@@ -51,7 +51,7 @@ def _same_path(a: str, b: str) -> bool:
 def _matches(source: str, path: str) -> bool:
     if "(" in source:
         return bool(_source_regex(source).match(path))
-    return _same_path(source, path)
+    return source == path
 
 
 def find_redirect(cfg: dict, path: str) -> tuple[str, int] | None:
@@ -70,10 +70,16 @@ def extra_headers(cfg: dict, path: str) -> list[tuple[str, str]]:
 
 
 def resolve(site: Path, cfg: dict, path: str) -> tuple[str, object]:
-    """Return ("file", Path) | ("redirect", (location, status)) | ("missing", None).
+    """Return ("file", Path) | ("redirect"|"slash", (location, status)) | ("missing", None).
 
-    Order follows Vercel: redirects, then the filesystem (with trailingSlash), then rewrites.
+    Order follows Vercel (checked against real deploys with check_deploy.py): with
+    trailingSlash, any path whose last segment has no dot first gets a 308 to the
+    slash form, even when nothing exists there; then redirects (matched exactly), then
+    the filesystem, then rewrites.
     """
+    last = path.rsplit("/", 1)[-1]
+    if cfg.get("trailingSlash") and not path.endswith("/") and "." not in last:
+        return "slash", (path + "/", 308)
     redirect = find_redirect(cfg, path)
     if redirect:
         return "redirect", redirect
@@ -88,8 +94,6 @@ def resolve(site: Path, cfg: dict, path: str) -> tuple[str, object]:
         index = target / "index.html"
         if not index.exists():
             return "missing", None
-        if cfg.get("trailingSlash") and not path.endswith("/"):
-            return "redirect", (path + "/", 308)
         return "file", index
     if target.is_file():
         return "file", target
@@ -134,14 +138,20 @@ def make_handler(site: Path):
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             if self.command != "HEAD":
-                self.wfile.write(body)
+                try:
+                    self.wfile.write(body)
+                except (BrokenPipeError, ConnectionResetError):
+                    pass  # client stopped reading; nothing to do
 
         def do_GET(self):
             base_url = self.server.base_url
             path = urlsplit(self.path).path or "/"
             kind, value = resolve(site, cfg, path)
             headers = [(k, v.replace(PLACEHOLDER, base_url.rstrip("/"))) for k, v in extra_headers(cfg, path)]
-            if kind == "redirect":
+            if kind == "slash":  # Vercel sends no custom headers on its trailing-slash redirect
+                location, status = value
+                self._send(status, b"", [("Location", base_url.rstrip("/") + location)])
+            elif kind == "redirect":
                 location, status = value
                 if location.startswith("/"):
                     location = base_url.rstrip("/") + location

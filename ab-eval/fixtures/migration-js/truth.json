@@ -43,7 +43,7 @@
   "decoys": [
     {
       "id": "d1",
-      "title": "/class-schedule redirects once to /schedule/",
+      "title": "/class-schedule/ redirects once to /schedule/",
       "detail": "A single permanent redirect to the equivalent page is the right way to retire a URL."
     },
     {

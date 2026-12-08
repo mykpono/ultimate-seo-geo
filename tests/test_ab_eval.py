@@ -80,8 +80,15 @@ def test_sitemaps_only_list_pages_that_exist():
 
 
 def test_server_follows_vercel_json(saas):
+    # Like Vercel with trailingSlash: the slash is added first, then redirect rules apply.
     status, headers, _ = _get(saas + "/old-pricing")
+    assert status == 308 and headers["Location"] == saas + "/old-pricing/"
+    status, headers, _ = _get(saas + "/old-pricing/")
     assert status == 308 and headers["Location"] == saas + "/pricing-2023/"
+    status, headers, _ = _get(saas + "/does-not-exist")
+    assert status == 308 and headers["Location"] == saas + "/does-not-exist/"
+    assert _get(saas + "/does-not-exist/")[0] == 404
+    assert _get(saas + "/robots.txt")[0] == 200  # files with an extension are not slashed
     status, headers, _ = _get(saas + "/pricing-2023/")
     assert status == 308 and headers["Location"] == saas + "/pricing/"
     status, headers, _ = _get(saas + "/pricing")  # trailingSlash: true
@@ -133,8 +140,10 @@ def test_header_only_signals_are_served(hard_server):
     assert f'<link rel="canonical" href="{base}/docs/quickstart/">' in body
     status, _, body = _get(base + "/no-such-page/")  # soft 404 via the catch-all rewrite
     assert status == 200 and "Page not found" in body
-    status, headers, _ = _get(base + "/plans")
+    status, headers, _ = _get(base + "/plans/")
     assert status == 307 and headers["Location"] == base + "/pricing/"
+    status, headers, _ = _get(base + "/blog/slo-guide")  # no custom headers on the slash redirect
+    assert status == 308 and "X-Robots-Tag" not in headers
     assert "X-Robots-Tag" not in _get(base + "/docs-v1/")[1]
 
 
@@ -247,3 +256,18 @@ def test_score_drops_found_claims_without_a_real_quote():
 def test_extract_json_handles_fences_and_prose():
     assert common.extract_json('Here:\n```json\n{"a": 1}\n```') == {"a": 1}
     assert common.extract_json('noise {"a": {"b": 2}} trailing') == {"a": {"b": 2}}
+
+
+def test_deploy_check_probes_redirects_and_slash_variants():
+    import check_deploy
+    paths = check_deploy.paths_for("headers-only")
+    for p in ("/plans/", "/plans", "/old-docs/", "/blog/slo-guide/", "/blog/slo-guide", "/does-not-exist",
+              "/robots.txt", "/assets/app.css"):
+        assert p in paths, p
+    assert "/vercel.json" not in paths
+    # Local vs local must agree with itself (the comparison logic, no network).
+    server = serve.start("saas-indexing", 0)
+    try:
+        assert check_deploy.check_case("saas-indexing", server.base_url) == []
+    finally:
+        serve.stop(server)
