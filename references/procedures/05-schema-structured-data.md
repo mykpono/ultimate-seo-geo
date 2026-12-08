@@ -14,6 +14,8 @@ Always use **JSON-LD** (`<script type="application/ld+json">`). Schema improves 
 6. **FAQPage status** — Google retired FAQ rich results for ALL sites on May 7, 2026 (supersedes the Aug 2023 gov/health restriction). Do not recommend new FAQPage for Google rich results. Keep existing FAQPage. Use **QAPage** for genuine user-generated Q&A pages.
    - **Routing: not scored for Google rich results. Scored under § 3 GEO citability.** FAQPage carries no severity in this section — it is neither a defect nor a rich-result opportunity, so it does not appear on the severity ladder here. The finding is not dropped: § 3 step 3 scores the Q&A content as a Citability signal, and § 3 step 4 covers visible-HTML parity for the answer text.
 
+7. **Entity links and page topics** — Run `python scripts/page_entities.py URL --json`. It checks every Wikidata/Wikipedia link in `sameAs`, `about` and `mentions` (a Wikidata link must name an existing Q-ID; a node's Wikipedia article must be the same item as its Wikidata link; the node's name should match the item) and proposes `about`/`mentions` entities from the page's title, headings and text, with a WebPage snippet. Frame `about`/`mentions` as disambiguation for search engines and AI systems, never as a ranking factor or rich result. Every proposed match is automated: review each one before it ships, and drop any that name the wrong sense. Display-only; `--check-only` skips the proposals.
+
 ### Priority Schema by Site Type
 
 | Site Type | Essential Schema |
@@ -33,6 +35,7 @@ Always use **JSON-LD** (`<script type="application/ld+json">`). Schema improves 
 4. All URLs are absolute (not relative)
 5. Dates in ISO 8601 (`YYYY-MM-DD`)
 6. No placeholder text — all values are real, accurate data
+7. Wikidata links name an item by Q-ID (`https://www.wikidata.org/wiki/Q…`), never a page title; `validate_schema.py` flags the rest offline
 
 For e-commerce schema additions (ProductGroup, Certification, OfferShippingDetails), recent schema types (2024–2026), and AEO schema (Sitelinks Searchbox, Speakable, Knowledge Panel sameAs), see `references/schema-types.md`.
 

@@ -406,6 +406,28 @@ Add to homepage Organization schema to strengthen entity signals:
 ]
 ```
 
+### Page topics — `about` / `mentions`
+
+`about` names what the page is about (one or two entities); `mentions` names other entities it discusses. Each is a `Thing` (or a more specific type) whose `sameAs` points at the Wikidata item and, where one exists, the Wikipedia article for the same item. This helps search engines and AI systems resolve which "Mercury" or "Python" the page means. It produces no Google rich result and is not a ranking factor; do not promise either.
+
+```json
+{
+  "@context": "https://schema.org",
+  "@type": "WebPage",
+  "@id": "https://example.com/sourdough#webpage",
+  "url": "https://example.com/sourdough",
+  "about": [{"@type": "Thing", "name": "Sourdough",
+             "sameAs": ["https://www.wikidata.org/wiki/Q[number]", "https://en.wikipedia.org/wiki/Sourdough"]}],
+  "mentions": [{"@type": "Thing", "name": "Bread", "sameAs": "https://www.wikidata.org/wiki/Q[number]"}]
+}
+```
+
+- Link Wikidata items by Q-ID. `wikidata.org/wiki/Some_Name` is not an identifier.
+- The Wikipedia article and the Wikidata link in one node must be the same item; a disambiguation page names no entity.
+- Only entities the visible content covers. Keep `mentions` short (up to about eight); a long list of loosely related entities is noise, not context.
+- On an Article page, `about`/`mentions` can sit on the Article node instead of WebPage.
+- `scripts/page_entities.py` checks existing links and proposes candidates; a person confirms each match.
+
 ### Sitelinks Searchbox
 
 > **Removed from the Search UI in January 2026** — the `WebSite` `SearchAction` no longer renders a

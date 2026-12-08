@@ -283,3 +283,94 @@ def is_local_business(node) -> bool:
     if not isinstance(node, dict):
         return False
     return any(t.lower() in _LOCAL_BUSINESS_MATCH for t in type_names(node.get("@type")))
+
+
+# ---------------------------------------------------------------------------
+# Entity links (Wikidata / Wikipedia) carried in sameAs, about and mentions
+# ---------------------------------------------------------------------------
+
+# A Wikidata *item* link names a Q-ID. Anything else under wikidata.org/wiki/ —
+# a free-text title such as /wiki/BJs_Restaurant, a property (P31) or a lexeme
+# (L1) — is not an entity identifier and disambiguates nothing.
+_WIKIDATA_HOST_RE = re.compile(r"^https?://(?:www\.|m\.)?wikidata\.org/", re.I)
+_WIKIDATA_ITEM_RE = re.compile(
+    r"^https?://(?:www\.|m\.)?wikidata\.org/(?:wiki|entity)/(Q[1-9]\d*)/?(?:[#?].*)?$", re.I
+)
+_WIKIPEDIA_RE = re.compile(r"^https?://([a-z][a-z0-9-]{1,11})\.(?:m\.)?wikipedia\.org/wiki/([^#?]+)", re.I)
+
+# Properties whose values name an entity. Values may be a URL string, a node
+# with its own sameAs, or a list of either.
+ENTITY_LINK_PROPERTIES = ("sameAs", "about", "mentions")
+
+
+def is_wikidata_url(url) -> bool:
+    return isinstance(url, str) and bool(_WIKIDATA_HOST_RE.match(url.strip()))
+
+
+def wikidata_qid(url) -> "str | None":
+    """The Q-ID of a Wikidata item URL, or None when the URL names no item."""
+    if not isinstance(url, str):
+        return None
+    m = _WIKIDATA_ITEM_RE.match(url.strip())
+    return m.group(1).upper() if m else None
+
+
+def wikipedia_article(url) -> "tuple | None":
+    """(language, title) of a Wikipedia article URL, else None."""
+    if not isinstance(url, str):
+        return None
+    m = _WIKIPEDIA_RE.match(url.strip())
+    return (m.group(1).lower(), m.group(2)) if m else None
+
+
+def _as_list(value) -> list:
+    if value is None:
+        return []
+    return value if isinstance(value, list) else [value]
+
+
+def entity_links(data) -> list:
+    """Every Wikidata or Wikipedia link in one parsed JSON-LD block.
+
+    Walks nested nodes (an Organization's sameAs, a WebPage's about/mentions,
+    a Person inside author) so a link is found wherever it sits. Each entry is
+    {"url", "property", "node_type", "node_name", "node_id"}; links that sit in
+    the same node share node_id, which lets a caller compare a node's Wikidata
+    and Wikipedia links against each other.
+    """
+    out: list = []
+    counter = [0]
+
+    def walk(node, prop_hint=None):
+        if isinstance(node, list):
+            for item in node:
+                walk(item, prop_hint)
+            return
+        if not isinstance(node, dict):
+            return
+        counter[0] += 1
+        node_id = counter[0]
+        types = type_names(node.get("@type"))
+        name = node.get("name") if isinstance(node.get("name"), str) else ""
+        for url in _as_list(node.get("sameAs")):
+            if isinstance(url, str) and (is_wikidata_url(url) or wikipedia_article(url)):
+                out.append({
+                    "url": url.strip(), "property": prop_hint or "sameAs",
+                    "node_type": types[0] if types else "", "node_name": name, "node_id": node_id,
+                })
+        for key, value in node.items():
+            if key in ("sameAs", "@context"):
+                continue
+            if key in ("about", "mentions"):
+                for item in _as_list(value):
+                    if isinstance(item, str) and (is_wikidata_url(item) or wikipedia_article(item)):
+                        counter[0] += 1
+                        out.append({"url": item.strip(), "property": key, "node_type": "",
+                                    "node_name": "", "node_id": counter[0]})
+                    else:
+                        walk(item, key)
+            elif isinstance(value, (dict, list)):
+                walk(value, prop_hint if key == "@graph" else None)
+
+    walk(data)
+    return out

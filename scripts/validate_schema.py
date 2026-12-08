@@ -69,6 +69,8 @@ def validate_jsonld(content: str, check_html_parity: bool = False) -> List[str]:
         if page_text is not None:
             errors.extend(_check_faq_parity(data, i, page_text))
 
+        errors.extend(_check_wikidata_links(data, i))
+
         if isinstance(data, list):
             for item in data:
                 errors.extend(_validate_schema_object(item, i))
@@ -143,6 +145,27 @@ def _validate_schema_object(
         if schema_type in NO_RICH_RESULTS_TYPES:
             errors.append(f"[info] {prefix}: {NO_RICH_RESULTS_TYPES[schema_type]}")
 
+    return errors
+
+
+def _check_wikidata_links(data, block_index: int) -> List[str]:
+    """Flag Wikidata links that name no item (no Q-ID).
+
+    A sameAs, about or mentions link such as wikidata.org/wiki/Some_Name is not
+    an identifier: Wikidata resolves items by Q-ID only, so the link tells a
+    reader nothing about which entity is meant. Offline format check; whether
+    the Q-ID exists is checked by page_entities.py, which has network access.
+    Not critical: a bad link is worth fixing but never blocks an edit.
+    """
+    errors = []
+    for link in jsonld.entity_links(data):
+        if jsonld.is_wikidata_url(link["url"]) and not jsonld.wikidata_qid(link["url"]):
+            where = link["node_name"] or link["node_type"] or "a node"
+            errors.append(
+                f"Block {block_index}: Wikidata link {link['url']!r} in {where} "
+                f"({link['property']}) names no item; use "
+                f"https://www.wikidata.org/wiki/Q<number>"
+            )
     return errors
 
 
