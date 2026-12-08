@@ -38,6 +38,7 @@ Each major automated check has a **script** you can run alone (usually with `--j
 | Technologies: CMS, framework, analytics, tag manager, hosting, CDN (raw HTML and headers; no match is never a finding) | §4, §2 | `tech_detect.py` | `python scripts/tech_detect.py URL --json` |
 | Mobile view: viewport meta tag, sideways scroll, small crowded tap targets, small text, mobile/desktop parity (rendered at 390x844 and 1366x768); display-only | §4 | `mobile_view.py` | `python scripts/mobile_view.py URL --json` (`--screenshot phone.jpg`, `--no-parity`; needs Playwright, falls back to installed Chrome) |
 | Entity / Wikidata | §3 | `entity_checker.py` | `python scripts/entity_checker.py URL --json` |
+| Entity links · about/mentions | §5 | `page_entities.py` | `python scripts/page_entities.py URL --json` |
 | Citability and structure (prose walls, paragraph length, headings, lead; article pages) | §3 | `citability_checker.py` | `python scripts/citability_checker.py --url URL --json` (or a saved HTML file) |
 | Link equity / graph / orphans (complete crawls only; otherwise `inconclusive`) | §9, §11 | `link_profile.py` | `python scripts/link_profile.py URL --json` |
 | Hreflang | §14 | `hreflang_checker.py` | `python scripts/hreflang_checker.py URL --json` |

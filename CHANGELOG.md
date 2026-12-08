@@ -1,6 +1,6 @@
 # Changelog
 
-## [1.33.1] - 2026-12-08
+## [1.34.1] - 2026-12-08
 
 A full audit now runs by default and catches the indexing faults it used to miss. Patch per
 D-020: behaviour fixes plus additive output keys; the Health Score weights are unchanged.
@@ -27,6 +27,50 @@ D-020: behaviour fixes plus additive output keys; the Health Score weights are u
   the homepage that Googlebot may not fetch (`blocked_render_assets`), a High finding.
 - **Severities.** Missing Open Graph tags (social link previews) and a missing Organization
   node or `sameAs` were Critical and crowded out real indexing faults. They are now warnings.
+## [1.34.0] - 2026-12-08
+
+Page-level entity markup. Minor per D-020: a new script and a new offline schema check. The new
+script is display-only; the Health Score weights are unchanged.
+
+### Added
+- **`page_entities.py`** checks every Wikidata and Wikipedia link in a page's JSON-LD
+  (`sameAs`, `about`, `mentions`, at any depth) and proposes `about`/`mentions` entities for the
+  page, with a ready-to-review WebPage snippet.
+  - Link checks: a Wikidata link must name an item by Q-ID and the item must exist; a merged item
+    is reported with its new Q-ID; a node's Wikipedia article must be the same item as its
+    Wikidata link; a Wikipedia link to a disambiguation page names no entity; a node's name is
+    compared with the item's label and aliases to catch links to a namesake.
+  - Proposals: candidate phrases come from the title, headings and main text and are resolved
+    through Wikipedia titles, which pick the primary sense, fold variants such as plurals and
+    acronyms, and flag disambiguation pages. Niche multi-word topics with no article fall back to
+    an exact-label Wikidata search. One-word matches must share vocabulary with the page, creative
+    works (albums, films, bands) need the page title to name them, and the site's own name is
+    left out. `about` takes the most specific entities the title names; `mentions` takes up to
+    eight more.
+  - Every proposal is automated and marked for review: the output and the schema procedure say to
+    confirm each match before it ships, and to present `about`/`mentions` as disambiguation, not
+    as a ranking factor or rich result.
+  - `--check-only`, `--file` with `--page-url`, `--lang`, `--max-about`, `--max-mentions`,
+    `--render`. API calls are batched (one or two per page for the proposals) and retried on
+    429/503; a lookup that fails is reported as not measured, never as clean.
+- **`validate_schema.py` flags Wikidata links that name no item** (for example
+  `wikidata.org/wiki/Some_Name`), offline, anywhere in `sameAs`, `about` or `mentions`. It is a
+  warning, never critical, so it does not block an edit.
+- `jsonld.py` gains `wikidata_qid()`, `wikipedia_article()`, `is_wikidata_url()` and
+  `entity_links()`, shared by both scripts.
+- `schema-types.md` documents `about`/`mentions` with a template and rules; procedure 05 adds the
+  step and a validation-checklist line.
+
+### Changed
+- A page whose JSON-LD carries a Wikidata link without a Q-ID now gets one more
+  `validate_schema.py` warning, which lowers that page's schema validation score like any other
+  warning.
+
+### Limits
+- Proposals are a starting list, not a verdict: on real pages most matches were right, but a
+  common word can still resolve to an unrelated sense. A person checks each one.
+- Name/label comparison is word-based, so a correct link whose name shares no word with the
+  Wikidata label (a brand's legal name, a translation) is reported as a possible mismatch.
 
 ## [1.33.0] - 2026-12-03
 
