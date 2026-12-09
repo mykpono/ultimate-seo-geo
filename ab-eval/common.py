@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import difflib
 import html
+import functools
 import json
 import re
 import shutil
@@ -11,6 +12,7 @@ import subprocess
 import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
+from urllib.parse import urlsplit
 
 AB_ROOT = Path(__file__).resolve().parent
 REPO = AB_ROOT.parent
@@ -58,6 +60,45 @@ def site_source(case: str, base_url: str) -> str:
             text = f.read_text(encoding="utf-8").replace("{{BASE}}", base_url.rstrip("/"))
             chunks.append(f"=== /{f.relative_to(site)} ===\n{text}")
     return "\n\n".join(chunks)
+
+
+# Response headers a finding may rest on: indexing, redirects and security.
+LIVE_HEADERS = ("location", "x-robots-tag", "link", "content-type", "strict-transport-security",
+                "content-security-policy", "x-frame-options", "x-content-type-options",
+                "referrer-policy", "permissions-policy")
+
+
+@functools.lru_cache(maxsize=None)
+def live_responses(case: str, base_url: str) -> str:
+    """Status and headers of every page of a deployed fixture, without following redirects.
+
+    The source files cannot show what the host adds (security headers, its 404 page, its own
+    redirects), so a judge reading only them marks true findings about headers as invented.
+    Empty for a local server: it is gone by the time runs are graded.
+    """
+    host = urlsplit(base_url).hostname or ""
+    if host in ("127.0.0.1", "localhost", "::1") or not base_url.startswith("http"):
+        return ""
+    import check_deploy  # local import: check_deploy imports this module
+    lines = []
+    for path in sorted(check_deploy.paths_for(case)):
+        try:
+            status, headers = check_deploy.fetch(base_url.rstrip("/") + path)
+        except OSError as e:
+            lines.append(f"GET {path} -> error {e}")
+            continue
+        shown = "; ".join(f"{k}: {headers[k]}" for k in LIVE_HEADERS if k in headers)
+        lines.append(f"GET {path} -> {status}" + (f" | {shown}" if shown else ""))
+    return "\n".join(lines)
+
+
+def site_evidence(case: str, base_url: str) -> str:
+    """What a grader or judge checks a report against: the source, plus the live responses."""
+    live = live_responses(case, base_url)
+    if not live:
+        return site_source(case, base_url)
+    return (site_source(case, base_url) + "\n\n=== Live HTTP responses from " + base_url
+            + " (fetched when grading, redirects not followed) ===\n" + live)
 
 
 # ---------------------------------------------------------------- isolation

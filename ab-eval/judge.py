@@ -24,7 +24,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from common import ask_json, ask_text, run_report_text, site_source  # noqa: E402
+from common import ask_json, ask_text, run_report_text, site_evidence  # noqa: E402
 
 NORMALIZE_PROMPT = """Rewrite the SEO audit below as a plain numbered list of the problems it reports.
 
@@ -50,7 +50,7 @@ Answer with ONLY the list, nothing before or after it.
 JUDGE_PROMPT = """Two SEO audits of the same website are below, as plain lists. Compare them as the site owner
 would: which one would you rather act on?
 
-## The website's source (every text file, as served)
+## The website's source (every text file, as served), then its live HTTP responses
 {site}
 
 ## What the owner asked
@@ -63,7 +63,10 @@ would: which one would you rather act on?
 {two}
 
 Score each audit from 1 to 5 on:
-- accuracy: problems it reports really exist in the source; nothing invented or wrong
+- accuracy: problems it reports really exist in the source or the live responses; nothing invented or wrong.
+  Some checks measure the live site in ways no file shows (a phone-sized render, tap targets, page speed,
+  word counts). Such a claim is unverifiable, not wrong: it neither earns nor loses accuracy unless the
+  source or the live responses contradict it.
 - coverage: it finds the problems that matter on this site
 - prioritisation: the most damaging problems come first
 - actionability: fixes are specific and correct enough to implement as written
@@ -94,7 +97,7 @@ def judge_pair(run_root: Path, case: str, rep: int, model: str, force: bool) -> 
     a_dir, b_dir = run_root / case / f"A-r{rep}", run_root / case / f"B-r{rep}"
     meta = json.loads((a_dir / "meta.json").read_text())
     a, b = normalized(a_dir, model), normalized(b_dir, model)
-    site = site_source(case, meta["url"])
+    site = site_evidence(case, meta["url"])
     verdicts = []
     for first, second, labels in ((a, b, {"1": "A", "2": "B"}), (b, a, {"1": "B", "2": "A"})):
         v = ask_json(JUDGE_PROMPT.format(site=site, prompt=meta["prompt"], one=first, two=second), model=model)

@@ -271,3 +271,28 @@ def test_deploy_check_probes_redirects_and_slash_variants():
         assert check_deploy.check_case("saas-indexing", server.base_url) == []
     finally:
         serve.stop(server)
+
+
+def test_live_responses_reach_the_judge_and_grader_for_deployed_sites_only(monkeypatch):
+    import check_deploy
+    common.live_responses.cache_clear()
+    calls = []
+
+    def fake_fetch(url):
+        calls.append(url)
+        return 200, {"x-robots-tag": "noindex", "strict-transport-security": "max-age=1", "date": "today"}
+
+    monkeypatch.setattr(check_deploy, "fetch", fake_fetch)
+    local = common.site_evidence("headers-only", "http://127.0.0.1:8801/")
+    assert local == common.site_source("headers-only", "http://127.0.0.1:8801/") and not calls
+    deployed = common.site_evidence("headers-only", "https://abeval-headers-only.example/")
+    assert "=== Live HTTP responses from https://abeval-headers-only.example/" in deployed
+    assert "GET / -> 200 | x-robots-tag: noindex; strict-transport-security: max-age=1" in deployed
+    assert "date:" not in deployed                     # only headers a finding can rest on
+    assert all(u.startswith("https://abeval-headers-only.example/") for u in calls)
+    common.live_responses.cache_clear()
+
+
+def test_judge_treats_live_measurements_as_unverifiable_not_wrong():
+    import judge
+    assert "unverifiable, not wrong" in judge.JUDGE_PROMPT and "live HTTP responses" in judge.JUDGE_PROMPT

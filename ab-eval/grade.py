@@ -26,14 +26,14 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from common import ask_json, load_truth, quote_in_text, run_report_text, site_source  # noqa: E402
+from common import ask_json, load_truth, quote_in_text, run_report_text, site_evidence  # noqa: E402
 
 SEVERITY_WEIGHT = {"critical": 4, "high": 3, "medium": 2, "low": 1}
 GRADER_VERSION = 1
 
 GRADER_PROMPT = """You are grading an SEO audit against a known answer key. Be strict and literal.
 
-## The website's source (every text file, as served)
+## The website's source (every text file, as served), then its live HTTP responses
 {site}
 
 ## Planted issues (the answer key)
@@ -55,9 +55,10 @@ GRADER_PROMPT = """You are grading an SEO audit against a known answer key. Be s
 2. For each decoy, decide whether the report presents it as a problem to fix. Mentioning it neutrally or
    as correct is not flagging it. When flagged, give a verbatim quote.
 3. List every OTHER distinct problem the report asserts about this site (not general tips). For each,
-   judge it against the site source: "correct" (the problem really exists), "incorrect" (the source
-   contradicts it, or it describes something that is not there), or "unverifiable" (needs data the
-   source cannot show, such as traffic, rankings, backlinks or field speed data). Give a verbatim quote.
+   judge it against the site source and the live responses: "correct" (the problem really exists),
+   "incorrect" (they contradict it, or it describes something that is not there), or "unverifiable"
+   (needs data they cannot show, such as traffic, rankings, backlinks, field speed data, or a browser
+   render: tap targets, layout, lab speed). Give a verbatim quote.
 
 Answer with ONLY a JSON object, no prose:
 {{"issues": [{{"id": "i1", "found": true, "quote": "..."}}],
@@ -126,7 +127,7 @@ def grade_run(run_dir: Path, model: str, force: bool) -> dict | None:
         result["note"] = "empty report"
     else:
         prompt = GRADER_PROMPT.format(
-            site=site_source(meta["case"], meta["url"]),
+            site=site_evidence(meta["case"], meta["url"]),
             issues=fmt_items(truth["issues"], True), decoys=fmt_items(truth["decoys"], False),
             report=report[:150_000])
         result = score(truth, ask_json(prompt, model=model), report)
