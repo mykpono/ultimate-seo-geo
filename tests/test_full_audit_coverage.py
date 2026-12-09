@@ -164,3 +164,35 @@ def test_missing_organization_schema_is_a_warning(monkeypatch):
     issues = entity_checker.run_entity_check(S + "/", entity_name="Plain")["issues"]
     org = next(i for i in issues if "No Organization/Person entity" in i["finding"])
     assert org["severity"] == "Warning"
+
+
+# --- plain-text breadcrumbs ------------------------------------------------------
+
+def _soup(html):
+    from bs4 import BeautifulSoup
+    return BeautifulSoup(html, "html.parser")
+
+
+def test_a_plain_text_breadcrumb_counts_as_visible():
+    html = '<main><p><a href="/">Home</a> › Teeth whitening</p><h1>Whitening</h1></main>'
+    assert site_graph.text_breadcrumb(_soup(html), ["Home", "Teeth whitening"]) == ["Home", "Teeth whitening"]
+    # Without BreadcrumbList markup it still counts when the trail starts at Home.
+    assert site_graph.text_breadcrumb(_soup('<div><a href="/">Home</a> » <a href="/a/">Shop</a> » Pans</div>'), []) == [
+        "Home", "Shop", "Pans"]
+
+
+def test_text_that_only_looks_like_a_trail_is_not_a_breadcrumb():
+    assert site_graph.text_breadcrumb(_soup('<p><a href="/p">Privacy</a> | <a href="/t">Terms</a></p>'), []) == []
+    assert site_graph.text_breadcrumb(_soup('<p><a href="/x">Pricing</a> > Plans</p>'), []) == []   # not from Home, no markup
+    assert site_graph.text_breadcrumb(_soup('<p>Step 1 › Step 2 <a href="/">Home</a></p>'), ["Home"]) == []  # no leading link
+    long_text = '<p><a href="/">Home</a> › ' + "word " * 60 + "</p>"
+    assert site_graph.text_breadcrumb(_soup(long_text), ["Home"]) == []
+
+
+def test_extract_page_uses_the_plain_text_trail():
+    html = ('<html><head><script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList",'
+            '"itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://ex.com/"},'
+            '{"@type":"ListItem","position":2,"name":"Whitening"}]}</script></head>'
+            '<body><p><a href="/">Home</a> › Whitening</p></body></html>')
+    page = site_graph.extract_page(html, S + "/whitening/", "ex.com")
+    assert page["breadcrumb_visible"] == ["Home", "Whitening"] and page["breadcrumb_jsonld"] == ["Home", "Whitening"]

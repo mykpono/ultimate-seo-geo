@@ -35,6 +35,10 @@ D-020: behaviour fixes plus additive output keys; the Health Score weights are u
 - **The agent reads the sampled pages.** The digest lists them under "Pages to open yourself"
   (`sampled_pages` in the summary), and procedure 02 tells the agent to open each one and check
   the markup against the text, and to request a few retired URLs to see where they land.
+- **Plain-text breadcrumbs.** A trail written as text, such as `<p><a href="/">Home</a> › Shoes</p>`,
+  was not seen as a visible breadcrumb, so `navigation_checker.py` reported BreadcrumbList JSON-LD
+  "without a visible breadcrumb" on pages that show one. `site_graph.py` now reads such a trail
+  when it starts with a link and the page has BreadcrumbList markup or the trail starts at Home.
 - **Severities.** Missing Open Graph tags (social link previews) and a missing Organization
   node or `sameAs` were Critical and crowded out real indexing faults. They are now warnings.
 ## [1.34.0] - 2026-12-08
