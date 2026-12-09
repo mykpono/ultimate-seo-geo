@@ -39,6 +39,7 @@ from urllib.parse import urlparse
 
 from fetch_page import fetch_page as fetch_url, render_fallback_warning
 from gsc_insights import load_page_traffic
+from render_report import site_slug
 from robots_checker import AI_CRAWLER_ROLES, BLOCKING_STATUSES, SEARCH_ENGINE_CRAWLERS, crawler_status
 
 # Maximum number of analysis scripts to run in parallel.
@@ -5329,7 +5330,7 @@ def export_pdf(html: str, output_path: str) -> Optional[str]:
 def main():
     parser = argparse.ArgumentParser(description="Generate interactive SEO report (HTML/XLSX/PDF)")
     parser.add_argument("url", help="Website URL to analyze")
-    parser.add_argument("--output", "-o", help="Output filename (default: seo-report-<domain>.<ext>)")
+    parser.add_argument("--output", "-o", help="Output filename (default: <site>-seo-report.<ext>, e.g. example-com-seo-report.html)")
     parser.add_argument(
         "--format", "-f", dest="fmt", default=None,
         choices=["html", "xlsx", "pdf", "all", "none"],
@@ -5505,7 +5506,7 @@ def main():
         parser.error("--digest - shares stdout with --json - or --github-annotations; write one of them to a file")
     if args.fix_prompt == "-" and (args.json == "-" or args.digest == "-" or args.github_annotations):
         parser.error("--fix-prompt - shares stdout with another output; write one of them to a file")
-    domain = urlparse(args.url).netloc.replace(".", "_")
+    domain = site_slug(args.url)
     real_stdout = sys.stdout
     if "-" in (args.json, args.digest, args.fix_prompt):
         sys.stdout = sys.stderr
@@ -5554,7 +5555,7 @@ def main():
             elif args.output and args.fmt == "all":
                 out = f"{args.output}.html"
             else:
-                out = f"seo-report-{domain}.html"
+                out = f"{domain}-seo-report.html"
             out_dir = os.path.dirname(out)
             if out_dir:
                 os.makedirs(out_dir, exist_ok=True)
@@ -5568,7 +5569,7 @@ def main():
             elif args.output and args.fmt == "all":
                 out = f"{args.output}.xlsx"
             else:
-                out = f"seo-report-{domain}.xlsx"
+                out = f"{domain}-seo-report.xlsx"
             result = export_xlsx(data, scores, out)
             if result:
                 print(f"✅ Excel report saved to: {os.path.abspath(result)}")
@@ -5579,7 +5580,7 @@ def main():
             if args.output:
                 out = args.output
             else:
-                out = f"seo-report-{domain}.pdf"
+                out = f"{domain}-seo-report.pdf"
             result = export_pdf(html_cache, out)
             if result:
                 print(f"✅ PDF report saved to: {os.path.abspath(result)}")

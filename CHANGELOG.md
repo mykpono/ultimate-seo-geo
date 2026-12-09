@@ -1,5 +1,26 @@
 # Changelog
 
+## [1.36.0] - 2026-12-09
+
+Report files are named after the website. Minor per D-020: the default output file names change.
+
+### Changed
+- **Every report file starts with the website name.** The name is the host without `www.`, with
+  dots as hyphens (`https://falkster.ai/` → `falkster-ai`).
+  - `generate_report.py` writes `<site>-seo-report.html` (and `.xlsx` / `.pdf`) by default,
+    instead of `seo-report-<host_with_underscores>.<ext>`. `--output` still overrides it.
+  - `render_report.py` writes `<site>-report.html`, naming it from the source's `meta.site`,
+    instead of `report.html`. A source with no `meta.site` still gets `report.html`.
+  - The GitHub Action writes `<site>-report.html` into `output-dir` when `report: true`. The
+    `report-path` output carries the new path; workflows that hard-code `report.html` need to
+    read `report-path` instead.
+  - The procedures (§2, §21), the report template, SKILL.md, AGENTS.md and the README use the
+    names `<site>-summary.json`, `<site>-digest.md`, `<site>-seo-audit.md` and
+    `<site>-report-source.json` in their commands. §2 states the rule: never a bare `report.html`,
+    because reports for different clients end up in one folder.
+- New helpers `render_report.site_slug(url)` and `render_report.report_filename(source)`, shared
+  by the three scripts.
+
 ## [1.35.0] - 2026-12-08
 
 Search Console figures you can quote. Minor per D-020: two new analyses and new output fields.

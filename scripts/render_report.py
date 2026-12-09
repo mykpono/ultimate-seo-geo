@@ -10,7 +10,7 @@ completeness verdict from site_graph.py, and --structure to render the measured
 site shape from page_type_classifier.py, navigation_checker.py, site_architecture.py
 and sitemap_checker.py --reconcile outputs.
 
-Output: report.html, one self-contained document (CSS inlined from
+Output: <site>-report.html (e.g. example-com-report.html), one self-contained document (CSS inlined from
 references/report-template/) in five parts: Summary, Audit, Strategy, Plan and a
 folded Appendix. The design contract is report-template.md.
 
@@ -37,7 +37,23 @@ import report_data_lint  # noqa: E402
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 TEMPLATE_DIR = os.path.normpath(os.path.join(SCRIPT_DIR, "..", "references", "report-template"))
 
-REPORT_FILE = "report.html"
+REPORT_FILE = "report.html"  # fallback when the source names no site
+
+
+def site_slug(url: str) -> str:
+    """The website name every report file starts with: https://www.falkster.ai/ -> "falkster-ai"."""
+    from urllib.parse import urlparse
+    raw = (url or "").strip()
+    host = (urlparse(raw if "://" in raw else f"//{raw}").hostname or "").lower()
+    if host.startswith("www."):
+        host = host[4:]
+    return re.sub(r"[^a-z0-9]+", "-", host).strip("-")
+
+
+def report_filename(src: dict) -> str:
+    """<site>-report.html from meta.site; report.html when the source names no site."""
+    slug = site_slug((src.get("meta") or {}).get("site", ""))
+    return f"{slug}-report.html" if slug else REPORT_FILE
 
 SEV_CLASS = {"critical": "c", "high": "h", "medium": "m", "low": "l", "info": "i"}
 SEV_LABEL = {"critical": "Critical", "high": "High", "medium": "Medium", "low": "Low", "info": "Info"}
@@ -961,11 +977,11 @@ def catalogue_html(css: str) -> str:
 
 def render_all(src: dict) -> dict:
     """{file name: html} for everything the renderer writes: one file."""
-    return {REPORT_FILE: render(src)}
+    return {report_filename(src): render(src)}
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description="Render the client report (report.html) from a report source")
+    parser = argparse.ArgumentParser(description="Render the client report (<site>-report.html) from a report source")
     parser.add_argument("source", nargs="?", help="report source JSON (schema_version 1)")
     parser.add_argument("--out", "-o", help="output directory")
     parser.add_argument("--catalogue", help="write the component catalogue (from the built-in sample source) to this HTML file and exit")

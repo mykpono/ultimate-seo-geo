@@ -2,7 +2,7 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![AGENTS.md](https://img.shields.io/badge/AGENTS.md-compatible-blue)](https://agents.md)
-[![Version](https://img.shields.io/badge/version-1.35.0-green.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.36.0-green.svg)](CHANGELOG.md)
 [![LLM-Agnostic](https://img.shields.io/badge/LLM--Agnostic-7%2B%20platforms-purple.svg)](#platform-compatibility)
 [![GitHub Marketplace](https://img.shields.io/badge/Marketplace-Ultimate%20SEO%20%2B%20GEO%20audit-blue?logo=github)](https://github.com/marketplace/actions/ultimate-seo-geo-audit)
 
@@ -235,7 +235,7 @@ Each finding carries a severity, a lane (Auto: safe to apply without sign-off; A
 The repository is also a GitHub Action, [listed on the GitHub Marketplace](https://github.com/marketplace/actions/ultimate-seo-geo-audit). It runs the audit, writes the digest to the job summary, prints findings as annotations, and fails the build on a score threshold or on critical findings:
 
 ```yaml
-- uses: mykpono/ultimate-seo-geo@v1.35.0
+- uses: mykpono/ultimate-seo-geo@v1.36.0
   with:
     url: https://staging.example.com/
     fail-on: critical      # or warning
@@ -252,7 +252,7 @@ The repository is also a GitHub Action, [listed on the GitHub Marketplace](https
 | `quick` | Homepage checks only; its number is not a Health Score, so it cannot be used with `fail-under` |
 | `polite`, `delay` | For sites that rate-limit: one request at a time, with a crawl delay |
 | `previous` | Last run's `summary.json`; the digest then shows what changed |
-| `report` | Also write `report.html` |
+| `report` | Also write `<site>-report.html` (e.g. `example-com-report.html`) |
 | `mobile-view` | `true` (default) installs Playwright so the mobile view check runs: it drives the runner's Google Chrome, or downloads Chromium where there is none. `false` skips the install. Skipped with `quick` |
 
 Outputs: `score`, `result` (pass, fail, inconclusive, not set), `summary-path`, `digest-path`, `report-path`, `exit-code`. Two ready-to-copy workflows:
@@ -355,7 +355,7 @@ Eval 1 also lints the written report against the § 2 contract (`report_lint.py`
 Run the full-site report to start any audit:
 
 ```bash
-python scripts/generate_report.py https://example.com --output seo-report.html
+python scripts/generate_report.py https://example.com   # writes example-com-seo-report.html
 ```
 
 In CI, `--format none --json seo-summary.json --fail-under 70 --fail-on critical` writes a machine-readable summary and fails the build on a regression. Checks that could not run are left out of the score rather than failing it. Exit codes and a GitHub Actions step: `references/procedures/21-script-toolbox.md` → CI Gate on the Full Report.

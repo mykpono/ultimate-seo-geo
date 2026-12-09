@@ -18,7 +18,7 @@ GitHub Copilot reads `AGENTS.md` automatically. For full procedures, read the ma
 
 ```bash
 pip install -r requirements.txt
-python scripts/generate_report.py https://example.com --output report.html
+python scripts/generate_report.py https://example.com   # writes example-com-seo-report.html
 ```
 
 ## Reference Files

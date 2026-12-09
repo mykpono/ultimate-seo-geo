@@ -20,7 +20,7 @@
     "Migration": 30000,
     "Traffic drop, analytics, GSC / GA4": 49000,
     "Drift / change tracking": 23000,
-    "Client report (`report.html`)": 33000,
+    "Client report (`<site>-report.html`)": 33000,
     "Running one script by hand": 44000
   }
 }
