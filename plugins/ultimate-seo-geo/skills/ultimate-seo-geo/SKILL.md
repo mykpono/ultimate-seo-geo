@@ -33,7 +33,7 @@ Read **one** procedure file and at most **two** topical `references/*.md` files 
 | Goal | Read | Run |
 |------|------|-----|
 | Quick look ("how does my site look?", first call, no time for a crawl) | — | `generate_report.py URL --quick`: prints a digest of the homepage checks. Its number is **not** a Health Score; offer the full audit |
-| Full scored audit | `procedures/02-full-site-audit.md` | `generate_report.py --json summary.json --digest digest.md`, then read `digest.md` |
+| Full scored audit | `procedures/02-full-site-audit.md` | `generate_report.py --json summary.json --digest digest.md`; read `digest.md`, open the pages it lists |
 | AI citations / GEO | `procedures/03-geo-ai-search.md`, `ai-search-geo.md` | `robots_checker.py`, `entity_checker.py`, `citability_checker.py`, `llms_txt_checker.py` |
 | Content, E-E-A-T, AI-drafted text | `procedures/06-content-eeat-and-pruning.md`, `eeat-framework.md` or `ai-generated-content-artifacts.md` | `article_seo.py`, `readability.py`, `content_quality.py`, `main_content_attributes.py` |
 | Schema | `procedures/05-schema-structured-data.md`, `schema-types.md` | `validate_schema.py`, `page_entities.py` |
@@ -70,7 +70,7 @@ Before routing, determine which audit context applies. This controls what output
 
 | Signal | Context | What's Allowed |
 |---|---|---|
-| User says "my site", "our site", "I own", provides GSC/GA4 access, or confirms backend access | **Internal Mode** | Full scored audit, every script eligible, Execute mode available, /100 Health Score valid |
+| User says "my site", "our site", "I own", gives GSC/GA4 or backend access | **Internal Mode** | Full scored audit, every script, Execute mode, /100 Health Score |
 | Bare URL, no ownership signal | **Internal Mode (default)** | Full audit (`generate_report.py`, not `--quick`) without asking; Execute needs confirmed access |
 | User says the site is not theirs | **Competitive Mode** | Read-only scripts, homepage + ≤20 pages; no /100 score or Execute; label **"External Observation Only"** |
 

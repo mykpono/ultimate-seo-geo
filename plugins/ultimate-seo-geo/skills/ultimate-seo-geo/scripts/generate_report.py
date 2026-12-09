@@ -999,7 +999,7 @@ def build_site_graph(url: str, polite: bool = False, delay: float = 0.0) -> str 
 QUICK_SKIPPED_CHECKS = (
     "broken_links", "internal_links", "pagespeed", "link_profile", "duplicate_content",
     "programmatic_seo", "page_types", "navigation", "architecture", "article",
-    "accessibility", "best_practices", "mobile_view",
+    "accessibility", "best_practices", "mobile_view", "page_sample",
 )
 QUICK_SKIP_REASON = "skipped by --quick (homepage checks only)"
 
@@ -1189,7 +1189,9 @@ def collect_data(
         graph_path = build_site_graph(url, polite=True, delay=delay) if polite else build_site_graph(url)
     graph_hits = graph_throttle_count(graph_path)
     sitemap_args = [url]
+    page_sample_args = None
     if graph_path:
+        page_sample_args = [url, "--graph", graph_path] + (["--delay", f"{delay:g}"] if polite else [])
         sitemap_args += ["--lastmod", "--no-page-dates", "--structure", "--reconcile", graph_path]
         if not crawl_deep:
             canonical_args += ["--graph", graph_path]
@@ -1219,6 +1221,8 @@ def collect_data(
         ("navigation", "navigation_checker.py", structure_args),
         ("architecture", "site_architecture.py", structure_args),
         ("canonical", "canonical_checker.py", canonical_args),
+        # Display-only: headings, alt text and JSON-LD on up to 3 pages of each page type.
+        *([("page_sample", "page_sample.py", page_sample_args)] if page_sample_args else []),
         ("programmatic_seo", "programmatic_seo_auditor.py", [url, "--max-pages", "80"]),
         ("local_signals", "local_signals_checker.py", [url]),
         ("preferred_sources", "preferred_sources_checker.py", [url]),
@@ -1751,6 +1755,7 @@ CHECK_GROUP = {
     "ai_snippets": "geo", "agent_readability": "geo", "main_content": "content",
     "accessibility": "technical", "best_practices": "technical", "technologies": "technical",
     "mobile_view": "technical",
+    "page_sample": "schema",
 }
 # Structure checks report findings but carry no score: shown, never weighted.
 # The snippet, agent-readability, Lighthouse accessibility / best-practices and
@@ -1760,7 +1765,7 @@ CHECK_GROUP = {
 # render: viewport, overflow, tap targets, text size, parity) joins them in 1.30.0.
 DISPLAY_ONLY_CHECKS = ("page_types", "navigation", "architecture", "search_performance",
                        "ai_snippets", "agent_readability", "accessibility", "best_practices", "technologies",
-                       "main_content", "mobile_view")
+                       "main_content", "mobile_view", "page_sample")
 CONFIDENCE_LABELS = ("Confirmed", "Likely", "Hypothesis")
 
 # Who acts on a finding. The vocabulary is the recommendation register's
@@ -1798,6 +1803,7 @@ CHECK_LANE = {
     "ai_snippets": "Assisted", "agent_readability": "Auto", "accessibility": "Auto",
     "best_practices": "Assisted", "technologies": "Auto", "main_content": "Human",
     "mobile_view": "Assisted",
+    "page_sample": "Assisted",
 }
 # A finding's own words outrank its check's usual lane: a robots.txt edit raised
 # by any check is still high-risk, and no check can create a Wikipedia article.
@@ -2084,6 +2090,10 @@ def build_summary(data: dict, scores: dict) -> dict:
         "render_warning": data.get("render_warning"),
         "search_console": {**{k: v for k, v in data["gsc_traffic"].items() if k != "pages"},
                            "pages": len(data["gsc_traffic"]["pages"])} if data.get("gsc_traffic") else None,
+        # One page per page type and more, for the agent to open: rules catch format faults only.
+        "sampled_pages": [{"url": p.get("url"), "page_type": p.get("page_type")}
+                          for p in ((data["sections"].get("page_sample") or {}).get("sample") or [])
+                          if isinstance(p, dict)],
     }
 
 
@@ -2318,6 +2328,13 @@ def build_digest(summary: dict, max_findings: int = DIGEST_MAX_FINDINGS) -> str:
             shown = f"{score}" if score is not None else "-"
             lines.append(f"- {entry.get('label')}: {shown} · {entry.get('status')} · {entry.get('share')}% of score")
 
+    sampled = summary.get("sampled_pages") or []
+    if sampled:
+        lines += ["", "## Pages to open yourself",
+                  "The scripts check these pages' format; only reading them shows whether the markup and "
+                  "the text tell the truth (prices, stock, ratings, FAQs, canonicals, headings)."]
+        lines += [f"- {_digest_text(p.get('url'), 200)} ({p.get('page_type') or 'page'})" for p in sampled[:15]]
+
     counts = summary.get("counts") or {}
     lines += ["", "## Findings",
               "Counts: " + ", ".join(f"{sev} {counts.get(sev, 0)}" for sev in SEVERITY_SCALE)]
@@ -2429,6 +2446,7 @@ CHECK_LABELS = {
     "technologies": "Technologies",
     "main_content": "Main content: effort, originality, skill, accuracy",
     "mobile_view": "Mobile view",
+    "page_sample": "Sampled pages: headings, alt text, structured data",
 }
 
 _SEVERITY_ORDER = {"critical": 0, "warning": 1, "info": 2, "pass": 3}
@@ -2808,7 +2826,7 @@ def _now_iso() -> str:
 # A guessed URL is how a report ends up citing a page that does not show the defect.
 CRAWL_CHECKS = frozenset({
     "broken_links", "internal_links", "link_profile", "duplicate_content", "sitemap", "page_types",
-    "navigation", "architecture", "canonical", "programmatic_seo", "search_performance",
+    "navigation", "architecture", "canonical", "programmatic_seo", "search_performance", "page_sample",
 })
 # Checks that read one file at the site root rather than the page.
 ROOT_FILE_CHECKS = {"robots": "/robots.txt", "ai_bot_access": "/robots.txt", "llms_txt": "/llms.txt"}
@@ -2925,6 +2943,7 @@ SECTION_LEARN_MORE = {
     "accessibility": "https://web.dev/learn/accessibility",
     "best_practices": "https://developer.chrome.com/docs/lighthouse/overview",
     "mobile_view": "https://developers.google.com/search/docs/crawling-indexing/mobile/mobile-sites-mobile-first-indexing",
+    "page_sample": "https://developers.google.com/search/docs/appearance/structured-data/sd-policies",
     "indexnow_probe": "https://www.indexnow.org/documentation",
     "llms_txt": "https://llmstxt.org/",
 }

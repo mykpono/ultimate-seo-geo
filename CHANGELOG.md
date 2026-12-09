@@ -25,6 +25,16 @@ D-020: behaviour fixes plus additive output keys; the Health Score weights are u
   finding (`soft-404-unknown-urls`).
 - **robots.txt blocking CSS/JS.** `robots_checker.py` lists same-host stylesheets and scripts on
   the homepage that Googlebot may not fetch (`blocked_render_assets`), a High finding.
+- **Pages beyond the homepage.** The page checks read only the audited URL, so a fault in the
+  product, article or FAQ template went unreported. New display-only `page_sample.py` takes up
+  to three pages of each page type from the crawl (15 in all) and checks each for more than one
+  H1, conflicting canonical tags, images with no alt, and JSON-LD that breaks Google's rules or
+  contradicts the page: a non-numeric Offer price, InStock on a sold-out page, a schema price no
+  visible price matches, a rating from zero reviews, self-serving stars on the site's own
+  business, and FAQ answers the page does not show. One finding per fault names every page.
+- **The agent reads the sampled pages.** The digest lists them under "Pages to open yourself"
+  (`sampled_pages` in the summary), and procedure 02 tells the agent to open each one and check
+  the markup against the text, and to request a few retired URLs to see where they land.
 - **Severities.** Missing Open Graph tags (social link previews) and a missing Organization
   node or `sameAs` were Critical and crowded out real indexing faults. They are now warnings.
 ## [1.34.0] - 2026-12-08
