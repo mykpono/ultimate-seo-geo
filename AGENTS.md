@@ -2,8 +2,8 @@
 
 | Attribute | Details |
 | --- | --- |
-| **Version** | 1.35.0 |
-| **Updated** | 2026-12-02 |
+| **Version** | 1.36.0 |
+| **Updated** | 2026-12-09 |
 | **License** | MIT |
 | **Author** | Myk Pono |
 | **Homepage** | [lab.mykpono.com](https://lab.mykpono.com) |
@@ -37,7 +37,7 @@ What to read, what to run, which procedure file has the detail. Full script inde
 | Links | `references/link-building.md` | `internal_links.py`, `broken_links.py`, `link_profile.py` | `09-link-building-internal.md` |
 | Local SEO | `references/local-seo.md` | `local_signals_checker.py`, `maps_checker.py` | `12-local-seo.md`, `25-maps-intelligence.md` |
 | Site structure / page types / navigation | `references/page-types.md`, `references/industry-templates.md` | `site_graph.py`, `page_type_classifier.py`, `navigation_checker.py`, `site_architecture.py`, `sitemap_checker.py --reconcile` | `26-site-structure-content-types.md` |
-| Client report (`report.html`) | `references/report-template/report-template.md` | `render_report.py`, `report_data_lint.py` | — |
+| Client report (`<site>-report.html`) | `references/report-template/report-template.md` | `render_report.py`, `report_data_lint.py` | — |
 | Images | `references/image-seo.md` | `image_checker.py` | `13-image-seo.md` |
 | International / hreflang | `references/international-seo.md` | `hreflang_checker.py` | `14-international-hreflang.md` |
 | Programmatic SEO | `references/programmatic-seo.md` | `programmatic_seo_auditor.py` | `15-programmatic-seo.md` |
@@ -151,7 +151,7 @@ Edge cases and ambiguous requests: `references/procedures/01-request-detection-r
 
 ## 2. Full Site Audit
 
-**In a bash-capable environment:** Run `python scripts/generate_report.py https://example.com --output report.html --json summary.json --digest digest.md` first and read `digest.md`; open the JSON only for one finding's detail. It runs every bundled check (list: §21). Then use `finding_verifier.py` to deduplicate.
+**In a bash-capable environment:** Run `python scripts/generate_report.py https://example.com --output example-com-seo-report.html --json example-com-summary.json --digest example-com-digest.md` first and read the digest; open the JSON only for one finding's detail. It runs every bundled check (list: §21). Then use `finding_verifier.py` to deduplicate.
 
 ### Evidence Integrity
 
@@ -494,7 +494,7 @@ pip install -r requirements.txt
 ### Full-Site Report
 
 ```bash
-python scripts/generate_report.py https://example.com --output seo-report.html
+python scripts/generate_report.py https://example.com   # writes example-com-seo-report.html
 ```
 
 ### All Individual Checks

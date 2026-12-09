@@ -40,7 +40,7 @@ inputs:
     required: false
     default: ''
   report:
-    description: Also write an HTML report (report.html in output-dir). Not with quick
+    description: Also write an HTML report (<site>-report.html in output-dir, e.g. example-com-report.html). Not with quick
     required: false
     default: 'false'
   mobile-view:
@@ -56,7 +56,7 @@ inputs:
     required: false
     default: ''
   output-dir:
-    description: Where summary.json, digest.md and report.html are written
+    description: Where summary.json, digest.md and <site>-report.html are written
     required: false
     default: seo-report
   python-version:

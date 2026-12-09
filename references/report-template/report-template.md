@@ -4,13 +4,13 @@
 
 How a finished SEO & GEO engagement is delivered to a reader. This is the **design and layout contract** for the client-facing report; the Mode 1 Markdown template in `references/procedures/02-full-site-audit.md` remains the form the agent *writes* and `scripts/report_lint.py` checks. The two share one data model: the report source (§ 5), which extends the `generate_report.py --json` summary (schema_version 2).
 
-`scripts/render_report.py` turns a report source into `report.html`; `scripts/report_data_lint.py` checks the source. The CSS and component catalogue live beside this file: `report.css`, `print.css`, `components.html`.
+`scripts/render_report.py` turns a report source into `<site>-report.html` (the host from `meta.site`, `www.` dropped, dots as hyphens: `falkster-ai-report.html`); `scripts/report_data_lint.py` checks the source. The CSS and component catalogue live beside this file: `report.css`, `print.css`, `components.html`.
 
 ---
 
 ## 1. The report
 
-One file, `report.html`, rendered from one source. Readers differ, so the page is split into parts in the order a reader stops: leadership reads Part 1 and can stop there.
+One file, `<site>-report.html`, rendered from one source. Readers differ, so the page is split into parts in the order a reader stops: leadership reads Part 1 and can stop there.
 
 | Part | Reader | Contains |
 |---|---|---|

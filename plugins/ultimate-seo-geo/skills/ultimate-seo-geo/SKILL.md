@@ -1,15 +1,15 @@
 ---
 name: ultimate-seo-geo
 description: Audits and optimizes websites for search engine visibility (SEO) and AI search citation (GEO, also called AEO or answer engine optimization), covering technical health, E-E-A-T content scoring, domain authority, structured data, rich results, and entity signals. Use when running SEO audits, diagnosing traffic drops or ranking losses, generating Schema.org JSON-LD, checking Core Web Vitals, crawlability, robots.txt, sitemaps, hreflang, backlinks, planning content strategy or site migrations, fixing indexing issues, or optimizing for AI search: AI Overviews, AI Mode, ChatGPT, and Perplexity. NOT for paid ads (PPC/SEM), social media strategy, email marketing, or general web development unrelated to search.
-version: 1.35.0
+version: 1.36.0
 ---
 
 # Ultimate SEO + GEO — LLM-Agnostic SEO Agent
 
 | Attribute | Details |
 | --- | --- |
-| **Version** | 1.35.0 |
-| **Updated** | 2026-12-02 |
+| **Version** | 1.36.0 |
+| **Updated** | 2026-12-09 |
 | **License** | MIT |
 | **Author** | Myk Pono |
 | **Lab** | [lab.mykpono.com](https://lab.mykpono.com) |
@@ -33,7 +33,7 @@ Read **one** procedure file and at most **two** topical `references/*.md` files 
 | Goal | Read | Run |
 |------|------|-----|
 | Quick look ("how does my site look?", first call, no time for a crawl) | — | `generate_report.py URL --quick`: prints a digest of the homepage checks. Its number is **not** a Health Score; offer the full audit |
-| Full scored audit | `procedures/02-full-site-audit.md` | `generate_report.py --json summary.json --digest digest.md`, then read `digest.md` |
+| Full scored audit | `procedures/02-full-site-audit.md` | `generate_report.py --json <site>-summary.json --digest <site>-digest.md`, then read the digest |
 | AI citations / GEO | `procedures/03-geo-ai-search.md`, `ai-search-geo.md` | `robots_checker.py`, `entity_checker.py`, `citability_checker.py`, `llms_txt_checker.py` |
 | Content, E-E-A-T, AI-drafted text | `procedures/06-content-eeat-and-pruning.md`, `eeat-framework.md` or `ai-generated-content-artifacts.md` | `article_seo.py`, `readability.py`, `content_quality.py`, `main_content_attributes.py` |
 | Schema | `procedures/05-schema-structured-data.md`, `schema-types.md` | `validate_schema.py`, `page_entities.py` |
@@ -49,7 +49,7 @@ Read **one** procedure file and at most **two** topical `references/*.md` files 
 | Migration | `procedures/20-site-migration.md`, `site-migration.md` | `redirect_checker.py` |
 | Traffic drop, analytics, GSC / GA4 | `procedures/10-analytics-reporting.md`, `analytics-reporting.md` | `gsc_insights.py`, `ga4_report.py`, `google_api_tier.py` |
 | Drift / change tracking | `procedures/22-drift-monitoring.md` | `drift_monitor.py`, or `generate_report.py --previous` |
-| Client report (`report.html`) | `report-template/report-template.md` | `render_report.py`, `report_data_lint.py` |
+| Client report (`<site>-report.html`) | `report-template/report-template.md` | `render_report.py`, `report_data_lint.py` |
 | Running one script by hand | `procedures/21-script-toolbox.md` or `audit-script-matrix.md` | `brief.py SCRIPT.py ARGS`; the script's `--help` |
 
 Paths are under `references/`. Every topic's section number (§1–§26) and request phrasing: `references/procedures/01-request-detection-routing.md`.
@@ -129,7 +129,7 @@ review the output, confirm it resolves the original finding.
 
 ### Context budget
 
-1. **Read the digest, not the JSON.** `generate_report.py --digest digest.md` writes a 3–6 KB summary of a 30–50 KB `summary.json`. Open the JSON only for one finding's detail, by ID.
+1. **Read the digest, not the JSON.** `generate_report.py --digest <site>-digest.md` writes a 3–6 KB summary of the 30–50 KB summary JSON. Open the JSON only for one finding's detail, by ID.
 2. **Scope narrow tasks.** Schema, robots.txt or llms.txt questions run one script; never a full crawl.
 3. **Run a single script through `brief.py`**: `python scripts/brief.py internal_links.py https://example.com --json` prints a short view (lists cut to 8 items, each cut counted) and saves the full output to a file. Use it for any script whose output you have not seen; `site_graph.py --json` alone can print megabytes.
 4. **Prefer partial delivery over a timeout.** Deliver the score and the findings you have, and list what was skipped and why.
@@ -165,7 +165,7 @@ Every finding: **Finding** / **Evidence** / **Impact** / **Fix** / **Confidence*
 
 ### Before delivering any Mode 1 audit
 
-Run `python scripts/report_lint.py report.md --summary summary.json` when a shell is available, then the judgment checks at the end of `references/procedures/02-full-site-audit.md` (full wording in `references/procedures/19-quality-gates-hard-rules.md`).
+Run `python scripts/report_lint.py <site>-seo-audit.md --summary <site>-summary.json` when a shell is available, then the judgment checks at the end of `references/procedures/02-full-site-audit.md` (full wording in `references/procedures/19-quality-gates-hard-rules.md`).
 
 ---
 

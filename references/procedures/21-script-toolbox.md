@@ -69,7 +69,7 @@ pip install -r requirements.txt
 ### Full-Site Report — Start Here
 
 ```bash
-python scripts/generate_report.py https://example.com --output seo-report.html
+python scripts/generate_report.py https://example.com   # writes example-com-seo-report.html
 ```
 
 Runs the bundled analysis pipeline (see §2): URL-based scripts, homepage HTML for `validate_schema` + `image_checker`, plus dashboard sections for schema, images, sitemaps, local signals, and IndexNow probe. Use at the start of any Mode 1 full audit.
@@ -82,7 +82,7 @@ Runs the bundled analysis pipeline (see §2): URL-based scripts, homepage HTML f
 
 **Quick snapshot:** `python scripts/generate_report.py https://example.com --quick` runs only the checks that read the homepage or a site file: robots.txt, AI crawler access, headers, social tags, redirects, llms.txt, entity, hreflang, content quality, sitemap, canonical, local signals, IndexNow, on-page, readability, schema, images, hidden instructions and citability. It skips every crawl (`broken_links`, `internal_links`, site structure), `pagespeed`, `link_profile`, `duplicate_content`, `programmatic_seo` and `article`. With no `--json` or `--digest` it prints the digest to stdout. The summary carries `"scope": "quick"` and `"skipped"`; the skipped checks are one open question, `Q-quick`. **Its number is not a Health Score** and is not comparable with a full run: write "not scored" in any report (`report_lint.py` errors with `quick-score` otherwise). It writes no HTML/XLSX/PDF and refuses `--fail-under` and `--crawl-deep`; `--fail-on` still works.
 
-**Digest:** `python scripts/generate_report.py https://example.com --format none --json summary.json --digest digest.md` also writes a short Markdown digest of the summary: the Health Score (or "not scored" below 5 measured checks), group scores, counts, one line per non-info finding (ID, severity, lane, kind, fix, traffic), info findings by ID, the action plan by lane, the open questions and the change since `--previous`. It is derived from the summary, never re-scored, and runs 3–6 KB where the JSON runs 30–50 KB, so an agent reads it first and opens the JSON only for one finding's `evidence`, `impact` or `falsifiability`. `--digest-max-findings N` (default 15) caps the full lines; the rest are listed by ID. `--digest -` prints it to stdout and sends progress to stderr (not with `--json -` or `--github-annotations`).
+**Digest:** `python scripts/generate_report.py https://example.com --format none --json example-com-summary.json --digest example-com-digest.md` also writes a short Markdown digest of the summary: the Health Score (or "not scored" below 5 measured checks), group scores, counts, one line per non-info finding (ID, severity, lane, kind, fix, traffic), info findings by ID, the action plan by lane, the open questions and the change since `--previous`. It is derived from the summary, never re-scored, and runs 3–6 KB where the JSON runs 30–50 KB, so an agent reads it first and opens the JSON only for one finding's `evidence`, `impact` or `falsifiability`. `--digest-max-findings N` (default 15) caps the full lines; the rest are listed by ID. `--digest -` prints it to stdout and sends progress to stderr (not with `--json -` or `--github-annotations`).
 
 **Search Console:** `python scripts/generate_report.py https://example.com --gsc-property sc-domain:example.com` runs `gsc_insights.py` as the display-only *Search performance* check (striking distance, low CTR, cannibalisation, decay, level changes, branded split; never weighted) and joins page clicks to every finding. Without API access, `--gsc-pages Pages.csv` joins the Pages export of the Performance report (or `gsc_query.py --dimension page --json` output); it wins over the property's own totals when both are given. A finding that names URLs of the audited site is charged their clicks; one from a check that audits only the report's page is charged that page; one from a site-level check (robots.txt, headers, sitemaps) is marked site-wide with no figure; anything else, and every data gap, gets none. The score and the findings do not change; inside each severity the action plan puts site-wide findings first, then the most clicks.
 
@@ -96,7 +96,7 @@ Runs the bundled analysis pipeline (see §2): URL-based scripts, homepage HTML f
 
 **PDF:** `python scripts/generate_report.py https://example.com --format pdf --output report.pdf` — optional **`weasyprint`** (`pip install weasyprint`; [system dependencies](https://doc.courtbouillon.org/weasyprint/stable/first_steps.html#installation) may apply). If WeasyPrint is unavailable or rendering fails, generate HTML and use the browser **Print → Save as PDF**.
 
-**Both HTML + XLSX:** `--format all --output report` → writes `report.html` and `report.xlsx`.
+**Both HTML + XLSX:** `--format all --output example-com-seo-report` → writes `example-com-seo-report.html` and `.xlsx`. Without `--output`, every format is named `<site>-seo-report.<ext>`.
 
 ### CI Gate on the Full Report
 
