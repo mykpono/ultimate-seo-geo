@@ -38,20 +38,33 @@ ANCHOR_CASE = [
 
 
 class FakeService:
-    def __init__(self, rows):
+    """Row requests land in .bodies; the settled probe and the totals request are answered apart."""
+
+    def __init__(self, rows, first_incomplete="2026-09-25", totals=None):
         self.rows = rows
-        self.bodies = []
+        self.bodies, self.probes, self.totals_bodies = [], [], []
+        self.first_incomplete = first_incomplete
+        self.totals = totals
 
     def searchanalytics(self):
         return self
 
     def query(self, siteUrl, body):
-        self.bodies.append(body)
-        self._limit = body["rowLimit"]
+        if body.get("dataState") == "all":
+            self.probes.append(body)
+            self._answer = {"rows": [], "metadata": {"firstIncompleteDate": self.first_incomplete}}
+        elif not body.get("dimensions"):
+            self.totals_bodies.append(body)
+            t = self.totals or {"clicks": sum(r["clicks"] for r in self.rows),
+                                "impressions": sum(r["impressions"] for r in self.rows)}
+            self._answer = {"rows": [t], "responseAggregationType": body.get("aggregationType")}
+        else:
+            self.bodies.append(body)
+            self._answer = {"rows": self.rows[: body["rowLimit"]]}
         return self
 
     def execute(self):
-        return {"rows": self.rows[: self._limit]}
+        return self._answer
 
 
 def run_main(monkeypatch, capsys, rows, argv):
@@ -154,3 +167,44 @@ def test_truncated_flag_when_the_row_limit_is_reached(monkeypatch, capsys):
     out, _ = run_main(monkeypatch, capsys, ANCHOR_CASE,
                       ["sc-domain:acme-analytics.example", "--dimension", "page", "--limit", "50"])
     assert out["truncated"] is False
+
+
+# --- Settled end date and totals (1.35.0) ----------------------------------------
+
+def test_window_ends_on_the_last_settled_day(monkeypatch, capsys):
+    out, service = run_main(monkeypatch, capsys, ANCHOR_CASE, ["sc-domain:acme-analytics.example", "--dimension", "page"])
+    assert out["settled"]["settled_through"] == "2026-09-24" and out["end_date"] == "2026-09-24"
+    assert service.bodies[0]["endDate"] == "2026-09-24" and out["warnings"] == []
+
+
+def test_totals_use_the_rows_aggregation_and_filter(monkeypatch, capsys):
+    out, service = run_main(monkeypatch, capsys, ANCHOR_CASE,
+                            ["sc-domain:acme-analytics.example", "--dimension", "page", "--query", "fraud"])
+    body = service.totals_bodies[0]
+    assert body["aggregationType"] == "byPage"
+    assert body["dimensionFilterGroups"][0]["filters"][0] == {"dimension": "query", "operator": "contains", "expression": "fraud"}
+    assert out["coverage"]["fetched_rows"]["clicks_share"] == 1.0
+
+
+def test_rows_short_of_the_total_say_so(monkeypatch, capsys):
+    service = FakeService(ANCHOR_CASE, totals={"clicks": 200, "impressions": 900_000})
+    monkeypatch.setattr(gq, "_load_credentials", lambda: object())
+    monkeypatch.setattr(gq, "_build_service", lambda creds: service)
+    monkeypatch.setattr(sys, "argv", ["gsc_query.py", "sc-domain:acme-analytics.example", "--top-queries", "2", "--json"])
+    gq.main()
+    out = json.loads(capsys.readouterr().out)
+    assert service.totals_bodies[0]["aggregationType"] == "byProperty"
+    assert out["coverage"]["fetched_rows"]["clicks_share"] == 0.29
+    assert any("carry 29% of the window's clicks" in line for line in out["limits"])
+
+
+def test_explicit_end_date_past_the_settled_day_warns(monkeypatch, capsys):
+    out, _ = run_main(monkeypatch, capsys, ANCHOR_CASE,
+                      ["sc-domain:acme-analytics.example", "--end-date", "2026-09-26"])
+    assert out["end_date"] == "2026-09-26" and out["warnings"][0]["code"] == "PARTIAL_DAYS"
+
+
+def test_an_empty_window_has_no_coverage_share_and_no_limit(monkeypatch, capsys):
+    out, _ = run_main(monkeypatch, capsys, [], ["sc-domain:acme-analytics.example"])
+    assert out["coverage"]["fetched_rows"]["clicks_share"] is None
+    assert not any("of the window's clicks" in line for line in out["limits"])

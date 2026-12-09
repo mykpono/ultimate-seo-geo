@@ -4,7 +4,7 @@ Search Console opportunity analysis (Tier 1 — OAuth2).
 
 gsc_query.py returns rows; this script says which rows to act on. It fetches
 query x page performance and page clicks over several date windows, then runs
-five analyses over them:
+these analyses over them:
 
   --striking-distance  queries at average position 8-15 with real impressions
   --low-ctr            queries whose CTR is below half the SITE'S OWN median
@@ -21,6 +21,11 @@ five analyses over them:
   --human-basis        blended vs human-only impressions, CTR and position, now and
                        against the previous window, with the queries and pages that
                        machine traffic (rank trackers, scrapers, agents) inflates
+  --change-points      dates where daily clicks or impressions moved to a new level
+                       (a step, not noise or a slow ramp), over the last 120 days
+  --branded            branded vs non-branded clicks and impressions from Google's
+                       own classification (data from 2026-02-21), now and against
+                       the previous window
 
 Every analysis reads human queries only. Queries whose text is machine-shaped
 (search operators, URLs, quoted-phrase templates) or whose clicks are impossible
@@ -37,7 +42,11 @@ Known limits, stated in every JSON result under "limits":
     totals. Page totals come from a separate page-dimension request.
   * The API returns at most 25,000 rows per request; this script pages with
     startRow up to --max-rows and reports "truncated" when it stops early.
-  * Data lags about three days; windows end 3 days before today by default.
+  * Recent days are not final. Windows end on the last day Search Console has
+    finished processing (read from the API's firstIncompleteDate; 3 days ago
+    if it cannot be read), reported under "settled".
+  * Query x page rows never carry every click; "coverage" says how much they
+    carry against the window's totals, which are the figures to quote.
 
 Credentials are gsc_query.py's (service account, GSC_CREDENTIALS, or the token
 written by gsc_export.py --auth).
@@ -212,6 +221,165 @@ def fetch_dataset(service, site_url: str, end: date, days: int, *, history: bool
         previous = window(end, days, 1)
         dataset["windows"]["previous"] = [d.isoformat() for d in previous]
         dataset["query_page_previous"] = fetch_rows(service, site_url, previous, ["query", "page"], max_rows)
+    return dataset
+
+
+# ---------------------------------------------------------------------------
+# Settled boundary, totals, daily series, branded split (extra requests; each
+# one that fails is reported as not measured instead of failing the run).
+# The settled probe, the coverage denominators and the change-point method
+# follow burns-gsc (github.com/burnszilla/burns-gsc, MIT, Stephen Burns).
+# ---------------------------------------------------------------------------
+
+SETTLED_PROBE_DAYS = 10
+FALLBACK_LAG_DAYS = 3
+CHANGE_POINT_DAYS = 120
+BRANDED_DATA_START = date(2026, 2, 21)
+
+
+def pacific_today() -> date:
+    """Search Console dates are America/Los_Angeles days."""
+    try:
+        from datetime import datetime
+        from zoneinfo import ZoneInfo
+        return datetime.now(ZoneInfo("America/Los_Angeles")).date()
+    except Exception:  # no tz database (bare Windows Python): the local date is at most a day off
+        return date.today()
+
+
+def _query(service, site_url: str, body: dict) -> dict:
+    return service.searchanalytics().query(siteUrl=site_url, body=body).execute()
+
+
+def settled_probe(service, site_url: str, today: date | None = None) -> dict:
+    """The last day Search Console has finished processing.
+
+    A date-grouped request with dataState "all" over the last few days returns
+    metadata.firstIncompleteDate when the range holds unfinished days (Google's
+    reference documents it as first_incomplete_date; both spellings are read).
+    The day before it is the last settled day. Requests with dataState "final"
+    return nothing for unfinished days, so a window that reaches past this day
+    reads low without any error.
+    """
+    today = today or pacific_today()
+    body = {"startDate": (today - timedelta(days=SETTLED_PROBE_DAYS)).isoformat(), "endDate": today.isoformat(),
+            "dimensions": ["date"], "dataState": "all", "rowLimit": SETTLED_PROBE_DAYS + 1}
+    try:
+        response = _query(service, site_url, body)
+    except Exception as exc:
+        return {"settled_through": None, "first_incomplete_date": None, "source": "unavailable", "reason": str(exc)}
+    meta = response.get("metadata") or {}
+    fid = meta.get("firstIncompleteDate") or meta.get("first_incomplete_date")
+    if fid:
+        try:
+            return {"settled_through": (date.fromisoformat(fid) - timedelta(days=1)).isoformat(),
+                    "first_incomplete_date": fid, "source": "api_metadata"}
+        except ValueError:
+            pass
+    days = []
+    for r in response.get("rows") or []:
+        key = str((r.get("keys") or [""])[0])
+        try:
+            days.append(date.fromisoformat(key).isoformat())
+        except ValueError:
+            continue
+    days.sort()
+    if days:  # no unfinished day in range: everything returned is final
+        return {"settled_through": days[-1], "first_incomplete_date": None, "source": "api_rows"}
+    return {"settled_through": None, "first_incomplete_date": None, "source": "no_data",
+            "reason": f"no rows in the last {SETTLED_PROBE_DAYS} days"}
+
+
+def resolve_end(settled: dict, end_date: str | None = None, today: date | None = None) -> tuple:
+    """(end, warnings): --end-date if given, else the last settled day, else today - 3."""
+    today = today or pacific_today()
+    warnings = []
+    through = settled.get("settled_through")
+    if end_date:
+        end = date.fromisoformat(end_date)
+        if through and end.isoformat() > through:
+            gap = (end - date.fromisoformat(through)).days
+            warnings.append({"code": "PARTIAL_DAYS",
+                             "message": (f"The window ends {gap} day(s) after the last settled day ({through}). "
+                                         "Search Console returns no final data for those days, so the window reads low. "
+                                         f"End on {through} for complete figures.")})
+        return end, warnings
+    if through:
+        return date.fromisoformat(through), warnings
+    warnings.append({"code": "SETTLED_UNKNOWN",
+                     "message": (f"The last settled day could not be read ({settled.get('source')}); the window ends "
+                                 f"{FALLBACK_LAG_DAYS} days ago and its last days may read low.")})
+    return today - timedelta(days=FALLBACK_LAG_DAYS), warnings
+
+
+def fetch_totals(service, site_url: str, bounds: tuple, aggregation: str, filters: list | None = None) -> dict:
+    """Clicks and impressions for the whole window, with no dimensions (one request)."""
+    body = {"startDate": bounds[0].isoformat(), "endDate": bounds[1].isoformat(), "dataState": "final",
+            "aggregationType": aggregation}
+    if filters:
+        body["dimensionFilterGroups"] = [{"filters": filters}]
+    try:
+        response = _query(service, site_url, body)
+    except Exception as exc:
+        return {"status": "not measured", "reason": str(exc)}
+    rows = response.get("rows") or []
+    return {"clicks": sum(r.get("clicks", 0) for r in rows), "impressions": sum(r.get("impressions", 0) for r in rows),
+            "aggregation": response.get("responseAggregationType") or aggregation}
+
+
+def fetch_daily(service, site_url: str, end: date, days: int = CHANGE_POINT_DAYS) -> dict:
+    """Daily clicks and impressions for the change-point analysis."""
+    bounds = (end - timedelta(days=days - 1), end)
+    try:
+        block = fetch_rows(service, site_url, bounds, ["date"], max_rows=days + 1)
+    except RuntimeError as exc:
+        return {"status": "not measured", "reason": str(exc), "window": [d.isoformat() for d in bounds]}
+    block["window"] = [d.isoformat() for d in bounds]
+    return block
+
+
+def fetch_branded(service, site_url: str, end: date, days: int) -> dict:
+    """Branded / non-branded rows plus property totals for the current and previous windows."""
+    out = {}
+    for name, bounds in (("current", window(end, days)), ("previous", window(end, days, 1))):
+        entry = {"window": [d.isoformat() for d in bounds]}
+        if bounds[0] < BRANDED_DATA_START:
+            entry.update(status="not measured",
+                         reason=f"Google's branded classification starts {BRANDED_DATA_START.isoformat()}")
+        else:
+            try:
+                entry["rows"] = fetch_rows(service, site_url, bounds, ["brandedClassification"], max_rows=10)["rows"]
+            except RuntimeError as exc:
+                entry.update(status="not measured", reason=str(exc))
+            else:
+                entry["totals"] = fetch_totals(service, site_url, bounds, "byProperty")
+        out[name] = entry
+    return out
+
+
+def collect(service, site_url: str, days: int, selected: set, max_rows: int, end_date: str | None = None,
+            today: date | None = None) -> dict:
+    """Everything one run reads: settled probe, the core dataset, totals, and the extras selected.
+
+    Returns {"error": ...} only when the core rows fail; the extras are reported
+    as not measured instead.
+    """
+    settled = settled_probe(service, site_url, today)
+    end, warnings = resolve_end(settled, end_date, today)
+    try:
+        dataset = fetch_dataset(service, site_url, end, days, history="decay" in selected,
+                                max_rows=max_rows, previous_queries=bool({"human_basis", "topic_spikes"} & selected))
+    except RuntimeError as exc:
+        return {"error": str(exc)}
+    dataset["settled"] = settled
+    dataset["warnings"] = warnings
+    current = window(end, days)
+    dataset["totals"] = {"by_page": fetch_totals(service, site_url, current, "byPage"),
+                         "by_property": fetch_totals(service, site_url, current, "byProperty")}
+    if "change_points" in selected:
+        dataset["daily"] = fetch_daily(service, site_url, end)
+    if "branded" in selected:
+        dataset["branded"] = fetch_branded(service, site_url, end, days)
     return dataset
 
 
@@ -788,6 +956,206 @@ def serve_map(rows: list, pairs: list) -> dict:
     }
 
 
+def _share(part, whole):
+    return round(part / whole, 4) if whole else None
+
+
+def coverage(dataset: dict) -> dict:
+    """How much of the window's traffic the fetched rows carry.
+
+    The denominator is a no-dimension request aggregated by page, the same basis
+    as page and query x page rows, so clicks and impressions both compare. The
+    by-property totals (what the Performance report shows for a domain property)
+    are reported beside it for quoting; impressions differ between the two
+    because by-page counts every URL shown in one result.
+    """
+    totals = dataset.get("totals")
+    if not totals:
+        return {"status": "not measured", "reason": "no totals in this dataset (rows saved before 1.35.0)"}
+    out = {"totals": totals,
+           "basis": "rows against the by-page total of the same window; quote site totals from totals.by_property"}
+    by_page = totals.get("by_page") or {}
+    if "clicks" not in by_page:
+        out.update(status="not measured", reason=by_page.get("reason") or "by-page total not read")
+        return out
+    for name, block in (("query_page_rows", dataset.get("query_page")),
+                        ("page_rows", (dataset.get("pages") or {}).get("current"))):
+        if block is None:
+            continue
+        rows = _rows(block)
+        clicks = sum(r.get("clicks", 0) for r in rows)
+        impressions = sum(r.get("impressions", 0) for r in rows)
+        out[name] = {"clicks": clicks, "impressions": impressions,
+                     "clicks_share": _share(clicks, by_page["clicks"]),
+                     "impressions_share": _share(impressions, by_page["impressions"])}
+    return out
+
+
+# Change points: binary segmentation on a daily series, ported from burns-gsc (MIT).
+
+def _mean(values: list, i: int, j: int) -> float:
+    return sum(values[i:j]) / (j - i)
+
+
+def _line_at(values: list, i: int, j: int):
+    """Least-squares line through values[i:j]; returns f(x) for a global index x."""
+    n = j - i
+    xm = (n - 1) / 2
+    ym = _mean(values, i, j)
+    sxx = sum((k - xm) ** 2 for k in range(n))
+    sxy = sum((k - xm) * (values[i + k] - ym) for k in range(n))
+    slope = sxy / sxx if sxx else 0.0
+    return lambda x: ym + slope * (x - i - xm)
+
+
+def _sse_line(values: list, i: int, j: int) -> float:
+    at = _line_at(values, i, j)
+    return sum((values[k] - at(k)) ** 2 for k in range(i, j))
+
+
+def _sse_mean(values: list, i: int, j: int) -> float:
+    m = _mean(values, i, j)
+    return sum((values[k] - m) ** 2 for k in range(i, j))
+
+
+def detect_change_points(values: list, *, min_segment: int = 14, threshold: float = 5.0,
+                         min_rel_change: float = 0.1, jump_share: float = 0.25) -> dict:
+    """Dates where a daily series moved to a new level.
+
+    Noise is the median absolute deviation of day-to-day differences / sqrt(2),
+    floored at 1. A cut is kept only when the level shift is `threshold` noise
+    units, at least `min_rel_change` of the earlier level, and the series really
+    jumps there: lines fitted on each side must differ at the cut by at least
+    `jump_share` of the shift, so a steady ramp is not reported as a step. Among
+    passing cuts the one with the largest jump wins, which dates a step that sits
+    on a trend. Segments are split again until nothing passes.
+    """
+    n = len(values)
+    if n < 2 * min_segment:
+        return {"points": [], "noise": None, "trend_dominant": None, "reason": "too_short"}
+    if all(v == values[0] for v in values):
+        return {"points": [], "noise": 0.0, "trend_dominant": False, "reason": "constant"}
+    diffs = [values[k] - values[k - 1] for k in range(1, n)]
+    md = statistics.median(diffs)
+    noise = 1.4826 * statistics.median([abs(d - md) for d in diffs]) / math.sqrt(2)
+    sd = max(noise, 1.0)
+    cuts = []
+
+    def score(i, k, j):
+        return abs(_mean(values, k, j) - _mean(values, i, k)) / (sd * math.sqrt(1 / (k - i) + 1 / (j - k)))
+
+    def split(i, j):
+        if j - i < 2 * min_segment:
+            return
+        best = None
+        for k in range(i + min_segment, j - min_segment + 1):
+            a, b = _mean(values, i, k), _mean(values, k, j)
+            if score(i, k, j) < threshold:
+                continue
+            if a and abs(b - a) / abs(a) < min_rel_change:
+                continue
+            jump = abs(_line_at(values, k, j)(k) - _line_at(values, i, k)(k - 1))
+            if jump < jump_share * abs(b - a):
+                continue
+            if best is None or jump > best[1]:
+                best = (k, jump)
+        if best:
+            cuts.append(best[0])
+            split(i, best[0])
+            split(best[0], j)
+
+    split(0, n)
+    cuts.sort()
+    bounds = [0, *cuts, n]
+    points = []
+    for idx, k in enumerate(cuts):
+        i, j = bounds[idx], bounds[idx + 2]
+        a, b = _mean(values, i, k), _mean(values, k, j)
+        points.append({"index": k, "segment_before": [i, k - 1], "segment_after": [k, j - 1],
+                       "before_mean": round(a, 2), "after_mean": round(b, 2),
+                       "rel_change_pct": round(100 * (b - a) / a, 1) if a else None,
+                       "score": round(score(i, k, j), 2)})
+    trend = _sse_line(values, 0, n) < 0.5 * _sse_mean(values, 0, n)
+    return {"points": points, "noise": round(noise, 3), "trend_dominant": trend,
+            "reason": "change_points_found" if points else ("trend" if trend else "no_break_above_threshold")}
+
+
+def traffic_change_points(daily: dict | None) -> dict:
+    """Change points in daily clicks and impressions, with calendar dates."""
+    if not daily:
+        return {"status": "not measured", "reason": "no daily series in this dataset (rows saved before 1.35.0)", "count": 0, "items": []}
+    if daily.get("status") == "not measured":
+        return {"status": "not measured", "reason": daily.get("reason"), "count": 0, "items": []}
+    by_day = {str(r.get("date")): r for r in _rows(daily)}
+    if not by_day:
+        return {"status": "not measured", "reason": "no daily rows", "count": 0, "items": []}
+    # The series starts at the first day with data (a property added mid-window is not a step);
+    # days missing after that had no impressions, so they count as zero.
+    start = date.fromisoformat(min(by_day))
+    end = date.fromisoformat((daily.get("window") or [None, max(by_day)])[1])
+    days = [(start + timedelta(days=k)).isoformat() for k in range((end - start).days + 1)]
+    out = {"criteria": "level shifts of 5+ noise units and 10%+, at least 14 days on each side; ramps are not steps",
+           "series": {"start": days[0], "end": days[-1], "days": len(days)}, "items": []}
+    for metric in ("clicks", "impressions"):
+        values = [float((by_day.get(d) or {}).get(metric, 0)) for d in days]
+        found = detect_change_points(values)
+        out[metric] = {k: found[k] for k in ("noise", "trend_dominant", "reason")}
+        for p in found["points"]:
+            out["items"].append({
+                "metric": metric, "date": days[p["index"]],
+                "direction": "drop" if p["after_mean"] < p["before_mean"] else "rise",
+                "before": {"from": days[p["segment_before"][0]], "to": days[p["segment_before"][1]], "daily_mean": p["before_mean"]},
+                "after": {"from": days[p["segment_after"][0]], "to": days[p["segment_after"][1]], "daily_mean": p["after_mean"]},
+                "rel_change_pct": p["rel_change_pct"], "score": p["score"]})
+    out["items"].sort(key=lambda i: (i["metric"] != "clicks", i["date"]))
+    out["count"] = len(out["items"])
+    return out
+
+
+def _class_metrics(rows: list, key: str) -> dict:
+    picked = [r for r in rows if r.get("brandedClassification") == key]
+    clicks = sum(r.get("clicks", 0) for r in picked)
+    impressions = sum(r.get("impressions", 0) for r in picked)
+    return {"clicks": clicks, "impressions": impressions, "ctr": _share(clicks, impressions)}
+
+
+def _branded_window(entry: dict) -> dict:
+    if not entry or entry.get("status") == "not measured":
+        return {"status": "not measured", "reason": (entry or {}).get("reason", "not fetched"), "window": (entry or {}).get("window")}
+    rows = entry.get("rows") or []
+    if not rows:
+        return {"status": "not measured", "window": entry.get("window"),
+                "reason": "Google returned no branded classification; it classifies only top-level properties with enough query and impression volume"}
+    out = {"window": entry.get("window"), "branded": _class_metrics(rows, "BRANDED"),
+           "non_branded": _class_metrics(rows, "NON_BRANDED")}
+    totals = entry.get("totals") or {}
+    if "clicks" in totals:
+        out["total"] = {"clicks": totals["clicks"], "impressions": totals["impressions"]}
+        for name in ("branded", "non_branded"):
+            out[name]["clicks_share"] = _share(out[name]["clicks"], totals["clicks"])
+            out[name]["impressions_share"] = _share(out[name]["impressions"], totals["impressions"])
+        out["unclassified"] = {m: max(0, totals[m] - out["branded"][m] - out["non_branded"][m]) for m in ("clicks", "impressions")}
+    return out
+
+
+def branded_split(block: dict | None) -> dict:
+    """Branded vs non-branded traffic from Google's own classification, now and the window before."""
+    if not block:
+        return {"status": "not measured", "reason": "no branded rows in this dataset (rows saved before 1.35.0)"}
+    out = {"source": "Search Console brandedClassification (Google's classification, data from 2026-02-21)",
+           "current": _branded_window(block.get("current")), "previous": _branded_window(block.get("previous"))}
+    if out["current"].get("status") == "not measured":
+        out.update(status="not measured", reason=out["current"]["reason"])
+        return out
+    if out["previous"].get("status") != "not measured":
+        out["change"] = {}
+        for name in ("branded", "non_branded"):
+            before, now = out["previous"][name]["clicks"], out["current"][name]["clicks"]
+            out["change"][name] = {"clicks_before": before, "clicks_now": now,
+                                   "clicks_pct": round((now - before) / before, 4) if before else None}
+    return out
+
+
 # ---------------------------------------------------------------------------
 # Findings (the report contract: references/procedures/02-full-site-audit.md)
 # ---------------------------------------------------------------------------
@@ -966,6 +1334,44 @@ def build_issues(results: dict, window_text: str) -> list:
             "leading_indicator": "Which page holds the most impressions for each query, re-checked four weeks later.",
             "urls": [i["served"] for i in sm["items"] if i["status"] == "mismatch"],
         })
+    cp = results.get("change_points")
+    drops = [i for i in (cp or {}).get("items", []) if i["metric"] == "clicks" and i["direction"] == "drop"]
+    if drops:
+        last = drops[-1]
+        pct = last["rel_change_pct"]
+        issues.append({
+            "code": "traffic_level_drop", "severity": "medium" if pct is not None and pct <= -20 else "low",
+            "kind": "defect", "lane": "Assisted",
+            "finding": (f"Daily clicks moved to a lower level on {last['date']}: {last['before']['daily_mean']} -> "
+                        f"{last['after']['daily_mean']} a day" + (f" ({pct}%)" if pct is not None else "") + "."),
+            "evidence": "; ".join(f"{i['date']}: {i['before']['daily_mean']} -> {i['after']['daily_mean']} clicks/day (score {i['score']})"
+                                  for i in drops[-3:]),
+            "impact": "A step change, not noise or a slow trend: something changed on or just before that date.",
+            "fix": ("Check what shipped or changed in the week before the date (releases, redirects, robots.txt, templates, "
+                    "a Google update, a holiday), then compare page clicks before and after it to find the pages that fell."),
+            "confidence": "Likely",
+            "falsifiability": "Wrong if the drop matches a holiday or seasonal dip that recurs on the same dates last year.",
+            "leading_indicator": "Daily clicks over the next 14 days against the after-level.",
+            "urls": [],
+        })
+    br = results.get("branded")
+    nb = ((br or {}).get("change") or {}).get("non_branded") or {}
+    if nb.get("clicks_pct") is not None and nb["clicks_pct"] <= -0.2 and nb["clicks_before"] >= 50:
+        b = br["change"]["branded"]
+        issues.append({
+            "code": "non_branded_decline", "severity": "medium", "kind": "defect", "lane": "Assisted",
+            "finding": (f"Non-branded clicks fell {nb['clicks_pct']:.0%} against the previous window "
+                        f"({nb['clicks_before']:,} -> {nb['clicks_now']:,}); branded clicks went "
+                        f"{b['clicks_before']:,} -> {b['clicks_now']:,} ({window_text})."),
+            "evidence": "Search Console's own branded classification (brandedClassification), current vs previous window.",
+            "impact": "Non-branded search is the traffic that finds the site without knowing the name; a fall there is lost reach, not brand demand.",
+            "fix": ("Run decay and striking distance on the non-branded queries, and check whether one topic or page group "
+                    "accounts for most of the loss before changing pages."),
+            "confidence": "Confirmed",
+            "falsifiability": "Wrong if the previous window held a one-off spike (check topic_spikes) or a seasonal peak.",
+            "leading_indicator": "Non-branded clicks per window in Search Console's Performance report with the branded filter.",
+            "urls": [],
+        })
     return issues
 
 
@@ -1011,6 +1417,12 @@ def analyse(dataset: dict, selected: set, pairs=None, opts=None) -> dict:
         results["decay"] = decay(dataset.get("pages") or {}, limit=limit)
     if "serve_map" in selected:
         results["serve_map"] = serve_map(rows, pairs or [])
+    if "change_points" in selected:
+        results["change_points"] = traffic_change_points(dataset.get("daily"))
+    if "branded" in selected:
+        results["branded"] = branded_split(dataset.get("branded"))
+    cov = coverage(dataset)
+    qp_share = (cov.get("query_page_rows") or {}).get("clicks_share")
 
     windows = dataset.get("windows") or {}
     cur = windows.get("current") or ["?", "?"]
@@ -1027,8 +1439,14 @@ def analyse(dataset: dict, selected: set, pairs=None, opts=None) -> dict:
                               {"rows": len(all_rows) - len(rows),
                                "impressions": sum(r["impressions"] for r in all_rows) - sum(r["impressions"] for r in rows),
                                "note": "machine and agent-like queries are left out of every analysis; --include-machine keeps them"}),
+        "settled": dataset.get("settled"),
+        "warnings": dataset.get("warnings") or [],
+        "coverage": cov,
         "truncated": truncated,
-        "limits": LIMITS + ([f"Row cap reached for {', '.join(truncated)}: results cover the top rows only."] if truncated else []),
+        "limits": LIMITS + ([f"Row cap reached for {', '.join(truncated)}: results cover the top rows only."] if truncated else [])
+                  + ([f"Query x page rows carry {qp_share:.0%} of the window's clicks (anonymised queries and the row cap "
+                      "take the rest): quote totals from coverage.totals, never from summed rows."]
+                     if qp_share is not None and qp_share < 0.9 else []),
         "ctr_curve": {str(k): v for k, v in curve.items()},
         **results,
         "issues": build_issues(results, window_text),
@@ -1051,6 +1469,21 @@ def print_human(result: dict) -> None:
         print(f"Window: {cur[0]} to {cur[1]}   query x page rows: {result['query_page_rows']:,}")
     if result.get("truncated"):
         print(f"⚠️  Row cap reached for {', '.join(result['truncated'])}; results cover the top rows only.")
+    settled = result.get("settled") or {}
+    if settled.get("settled_through"):
+        print(f"Last settled day: {settled['settled_through']} ({settled['source']})")
+    for w in result.get("warnings") or []:
+        print(f"⚠️  {w['code']}: {w['message']}")
+    cov = result.get("coverage") or {}
+    totals = (cov.get("totals") or {}).get("by_property") or {}
+    if "clicks" in totals:
+        print(f"Property totals: {totals['clicks']:,} clicks, {totals['impressions']:,} impressions")
+    for name, label in (("query_page_rows", "query x page rows"), ("page_rows", "page rows")):
+        part = cov.get(name)
+        if part and part.get("clicks_share") is not None:
+            print(f"Coverage: {label} carry {part['clicks_share']:.0%} of clicks, "
+                  f"{part['impressions_share']:.0%} of impressions" if part.get("impressions_share") is not None
+                  else f"Coverage: {label} carry {part['clicks_share']:.0%} of clicks")
     print("=" * 78)
 
     sd = result.get("striking_distance")
@@ -1120,6 +1553,34 @@ def print_human(result: dict) -> None:
             print(f"  {i['impressions']:>9,} impr {i['clicks']:>5} clicks  pos {i['position']:>5}  {i['label']:<10} {','.join(i['reasons']):<28} {i['query'][:45]!r}")
         for p in hb["pages_mostly_non_human"][:10]:
             print(f"  page {p['non_human_share']:.0%} non-human  {p['impressions']:>9,} impr  {p['page']}")
+    cp = result.get("change_points")
+    if cp:
+        if cp.get("status") == "not measured":
+            print(f"\nChange points: not measured — {cp['reason']}")
+        else:
+            s = cp["series"]
+            print(f"\nChange points ({s['start']} to {s['end']}, {s['days']} days): {cp['count']}")
+            for metric in ("clicks", "impressions"):
+                print(f"  {metric}: {cp[metric]['reason']}")
+            for i in cp["items"]:
+                pct = f"{i['rel_change_pct']:+}%" if i["rel_change_pct"] is not None else "from zero"
+                print(f"  {i['date']}  {i['metric']:<11} {i['direction']:<4} {i['before']['daily_mean']:>9} -> "
+                      f"{i['after']['daily_mean']:>9} a day  {pct}  score {i['score']}")
+    br = result.get("branded")
+    if br:
+        if br.get("status") == "not measured":
+            print(f"\nBranded split: not measured — {br['reason']}")
+        else:
+            print("\nBranded split (Google's classification):")
+            for name in ("branded", "non_branded"):
+                m = br["current"][name]
+                share = f"  {m['clicks_share']:.0%} of clicks" if m.get("clicks_share") is not None else ""
+                ch = ((br.get("change") or {}).get(name) or {}).get("clicks_pct")
+                trend = f"  {ch:+.0%} vs previous window" if ch is not None else ""
+                print(f"  {name:<12} {m['clicks']:>9,} clicks {m['impressions']:>11,} impr{share}{trend}")
+            if br["current"].get("unclassified"):
+                u = br["current"]["unclassified"]
+                print(f"  unclassified {u['clicks']:>9,} clicks {u['impressions']:>11,} impr")
     sm = result.get("serve_map")
     if sm:
         print(f"\nServe map: {sm['count']} mismatches, {sm['no_data']} queries without data")
@@ -1130,14 +1591,16 @@ def print_human(result: dict) -> None:
         print(f"Note: {line}")
 
 
-ANALYSES = ("striking_distance", "low_ctr", "cannibalization", "decay", "serve_map", "human_basis", "topic_spikes")
+ANALYSES = ("striking_distance", "low_ctr", "cannibalization", "decay", "serve_map", "human_basis", "topic_spikes",
+            "change_points", "branded")
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Search Console opportunity analysis (Tier 1 — OAuth2)")
     parser.add_argument("site_url", nargs="?", help='GSC property, e.g. "https://example.com/" or "sc-domain:example.com"')
     parser.add_argument("--days", type=int, default=28, help="Window length in days (default: 28)")
-    parser.add_argument("--end-date", help="Last day of the current window (YYYY-MM-DD). Default: 3 days ago")
+    parser.add_argument("--end-date", help="Last day of the current window (YYYY-MM-DD). Default: the last day "
+                        "Search Console has finished processing (3 days ago if that cannot be read)")
     parser.add_argument("--striking-distance", action="store_true", help="Queries at average position 8-15")
     parser.add_argument("--low-ctr", action="store_true", help="CTR below half the property's own median at that position")
     parser.add_argument("--cannibalization", action="store_true", help="Queries split across two or more URLs")
@@ -1147,6 +1610,10 @@ def main() -> int:
                         help="Blended vs human-only figures, now and vs the previous window (one more request)")
     parser.add_argument("--topic-spikes", action="store_true",
                         help="Topics whose impressions jumped since the previous window: real interest or machine-suspect")
+    parser.add_argument("--change-points", action="store_true",
+                        help=f"Dates where daily clicks or impressions moved to a new level ({CHANGE_POINT_DAYS} days, one more request)")
+    parser.add_argument("--branded", action="store_true",
+                        help="Branded vs non-branded clicks from Google's own classification, now and vs the previous window")
     parser.add_argument("--include-machine", action="store_true",
                         help="Keep machine and agent-like queries in every analysis (default: set aside)")
     parser.add_argument("--all", action="store_true", help="Run every analysis (--serve-map still needs its CSV)")
@@ -1165,7 +1632,8 @@ def main() -> int:
     if args.serve_map:
         selected.add("serve_map")
     if not selected:
-        parser.error("choose an analysis (--striking-distance, --low-ctr, --cannibalization, --decay, --serve-map, --human-basis, --topic-spikes) or --all")
+        parser.error("choose an analysis (--striking-distance, --low-ctr, --cannibalization, --decay, --serve-map, "
+                     "--human-basis, --topic-spikes, --change-points, --branded) or --all")
     if not args.replay and not args.site_url:
         parser.error("site_url is required unless --replay is given")
     if args.days < 1 or args.max_rows < 1 or args.limit < 1:
@@ -1194,13 +1662,10 @@ def main() -> int:
         sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
         import gsc_query  # credential handling lives there; imported late so --replay needs no Google libraries
 
-        end = date.fromisoformat(args.end_date) if args.end_date else date.today() - timedelta(days=3)
         service = gsc_query._build_service(gsc_query._load_credentials())
-        try:
-            dataset = fetch_dataset(service, args.site_url, end, args.days, history="decay" in selected,
-                                    max_rows=args.max_rows, previous_queries=bool({"human_basis", "topic_spikes"} & selected))
-        except RuntimeError as exc:
-            print(json.dumps({"error": str(exc)}) if args.json else f"Error: {exc}")
+        dataset = collect(service, args.site_url, args.days, selected, args.max_rows, args.end_date)
+        if "error" in dataset:
+            print(json.dumps({"error": dataset["error"]}) if args.json else f"Error: {dataset['error']}")
             return 1
         if args.save_rows:
             with open(args.save_rows, "w", encoding="utf-8") as fh:

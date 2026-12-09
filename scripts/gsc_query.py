@@ -40,6 +40,7 @@ REPO_ROOT = os.path.dirname(SCRIPT_DIR)
 sys.path.insert(0, SCRIPT_DIR)
 
 from gsc_insights import page_key  # noqa: E402  stdlib-only; the one page-identity rule
+from gsc_insights import fetch_totals, resolve_end, settled_probe  # noqa: E402  settled day and totals
 
 PAGE_SUM_LIMIT = (
     "Page rows merged across fragment URLs are an upper bound for the page: when one result "
@@ -229,6 +230,8 @@ def print_human(result: dict) -> None:
 
     print(f"Search Console — {result['site_url']}")
     print(f"Date range: {result['start_date']} to {result['end_date']}")
+    for w in result.get("warnings") or []:
+        print(f"Warning: {w['code']}: {w['message']}")
     print(f"Dimensions: {', '.join(result['dimensions'])}")
     norm = result.get("page_normalization") or {}
     if norm.get("applied"):
@@ -257,10 +260,17 @@ def print_human(result: dict) -> None:
     if len(rows) > 50:
         print(f"\n... and {len(rows) - 50} more rows (use --json for full data)")
 
-    total_clicks = sum(r.get("clicks", 0) for r in rows)
-    total_impressions = sum(r.get("impressions", 0) for r in rows)
-    avg_ctr = total_clicks / total_impressions if total_impressions else 0
-    print(f"\nTotals: {total_clicks:,} clicks, {total_impressions:,} impressions, {avg_ctr:.1%} CTR")
+    totals = result.get("totals") or {}
+    if "clicks" in totals:
+        ctr = totals["clicks"] / totals["impressions"] if totals["impressions"] else 0
+        print(f"\nTotals for the window: {totals['clicks']:,} clicks, {totals['impressions']:,} impressions, {ctr:.1%} CTR")
+        listed = (result.get("coverage") or {}).get("listed_rows") or {}
+        if listed.get("clicks_share") is not None:
+            print(f"Rows listed carry {listed['clicks_share']:.0%} of those clicks.")
+    else:
+        total_clicks = sum(r.get("clicks", 0) for r in rows)
+        total_impressions = sum(r.get("impressions", 0) for r in rows)
+        print(f"\nSum of listed rows (not the window total): {total_clicks:,} clicks, {total_impressions:,} impressions")
 
 
 def main():
@@ -281,7 +291,8 @@ def main():
     )
     parser.add_argument(
         "--end-date",
-        help="End date (YYYY-MM-DD). Defaults to 3 days ago (data delay).",
+        help=("End date (YYYY-MM-DD). Defaults to the last day Search Console has finished "
+              "processing (3 days ago if that cannot be read)."),
     )
     parser.add_argument(
         "--query", "-q",
@@ -324,7 +335,6 @@ def main():
     )
     args = parser.parse_args()
 
-    start, end = date_window(args.days, args.end_date, args.start_date)
 
     dimension = args.dimension
     row_limit = args.limit
@@ -342,6 +352,11 @@ def main():
 
     creds = _load_credentials()
     service = _build_service(creds)
+    # Default end: the last settled day. A "final" read of a day Search Console has
+    # not finished returns nothing for it, so a fixed today-3 end can silently read low.
+    settled = settled_probe(service, args.site_url)
+    end_day, warnings = resolve_end(settled, args.end_date)
+    start, end = date_window(args.days, end_day.isoformat(), args.start_date)
 
     if top_n:
         raw, truncated = fetch_all_rows(service, args.site_url, start.isoformat(), end.isoformat(),
@@ -370,6 +385,10 @@ def main():
         sys.exit(1)
 
     rows = format_rows(raw, [dimension])
+    # Totals with the same window, filter and aggregation as the rows: the figures to quote,
+    # and the denominator that says how much of the traffic the rows carry.
+    filters = ([{"dimension": "query", "operator": "contains", "expression": args.query}] if args.query else None)
+    totals = fetch_totals(service, args.site_url, (start, end), "byPage" if dimension == "page" else "byProperty", filters)
     if truncated is None:
         truncated = len(rows) >= min(row_limit, API_MAX_ROWS)
     limits = [PROPERTY_LIMIT]
@@ -378,8 +397,22 @@ def main():
         rows, stats = merge_page_rows(rows, [dimension])
         normalization = {"applied": True, **stats}
         limits.insert(0, PAGE_SUM_LIMIT)
+    fetched = {"clicks": sum(r.get("clicks", 0) for r in rows), "impressions": sum(r.get("impressions", 0) for r in rows)}
     if top_n:
         rows = sorted(rows, key=lambda r: r.get("impressions", 0), reverse=True)[:top_n]
+    coverage = {"status": "not measured", "reason": totals.get("reason")}
+    if "clicks" in totals:
+        listed = {"clicks": sum(r.get("clicks", 0) for r in rows), "impressions": sum(r.get("impressions", 0) for r in rows)}
+        share = lambda part, whole: round(part / whole, 4) if whole else None  # noqa: E731
+        coverage = {"basis": f"rows against a {totals['aggregation']} total with the same window and filter",
+                    "fetched_rows": {**fetched, "clicks_share": share(fetched["clicks"], totals["clicks"]),
+                                     "impressions_share": share(fetched["impressions"], totals["impressions"])},
+                    "listed_rows": {**listed, "clicks_share": share(listed["clicks"], totals["clicks"]),
+                                    "impressions_share": share(listed["impressions"], totals["impressions"])}}
+        fetched_share = coverage["fetched_rows"]["clicks_share"]
+        if dimension in ("query", "page") and fetched_share is not None and fetched_share < 0.9:
+            limits.append(f"The {dimension} rows carry {coverage['fetched_rows']['clicks_share']:.0%} of the window's clicks; "
+                          "quote totals, not summed rows.")
 
     result = {
         "site_url": args.site_url,
@@ -387,6 +420,10 @@ def main():
         "start_date": start.isoformat(),
         "end_date": end.isoformat(),
         "dimensions": [dimension],
+        "settled": settled,
+        "warnings": warnings,
+        "totals": totals,
+        "coverage": coverage,
         "row_count": len(rows),
         "truncated": truncated,
         "page_normalization": normalization,
