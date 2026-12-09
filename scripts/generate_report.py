@@ -3717,17 +3717,36 @@ def _check_panels(data: dict) -> dict:
             trail = " / ".join(str(clicks.get(k, 0)) for k in ("before_previous", "previous", "current"))
             pattern = {True: "seasonal", False: "trend"}.get(i.get("seasonal"), "no last-year data")
             dc_rows.append(f"<tr>{cells([i.get('page', ''), trail, pattern], 0, (2,))}</tr>")
+        settled = (sp.get("settled") or {}).get("settled_through")
+        by_property = ((sp.get("coverage") or {}).get("totals") or {}).get("by_property") or {}
+        qp_cov = ((sp.get("coverage") or {}).get("query_page_rows") or {}).get("clicks_share")
+        cp_rows = [f"<tr>{cells([i.get('date', ''), i.get('metric', ''), i.get('direction', ''), (i.get('before') or {}).get('daily_mean'), (i.get('after') or {}).get('daily_mean'), i.get('rel_change_pct')], None, (0, 1, 2))}</tr>"
+                   for i in ((sp.get("change_points") or {}).get("items") or [])[:10]]
+        br = sp.get("branded") or {}
+        br_rows = []
+        if (br.get("current") or {}).get("branded"):
+            for name, label in (("branded", "Branded"), ("non_branded", "Non-branded")):
+                m = br["current"][name]
+                ch = ((br.get("change") or {}).get(name) or {}).get("clicks_pct")
+                br_rows.append(f"<tr>{cells([label, m.get('clicks', 0), m.get('impressions', 0), pct(m.get('clicks_share')) if m.get('clicks_share') is not None else '—', f'{ch:+.0%}' if ch is not None else '—'], None, (0,))}</tr>")
         panels["search_performance"] = (
             _notice("Query and page performance from the Search Console API: striking-distance queries, low CTR against this "
-                    "property's own CTR by position, queries split across URLs, and pages down two windows in a row. "
+                    "property's own CTR by position, queries split across URLs, pages down two windows in a row, daily level changes "
+                    "and the branded split. "
                     "Every figure is from the API; shown, not weighted. Its page clicks also fill the "
                     "&ldquo;Traffic at stake&rdquo; line of every finding that names a page.", "info")
             + _kv([("Window", _esc(f"{window[0]} to {window[1]}")),
                    ("Query x page rows", _esc(sp.get("query_page_rows", "—"))),
-                   ("Row cap reached", _esc(", ".join(sp.get("truncated") or []) or "no"))])
+                   ("Row cap reached", _esc(", ".join(sp.get("truncated") or []) or "no"))]
+                  + ([("Last settled day", _esc(settled))] if settled else [])
+                  + ([("Property totals", _esc(f"{by_property['clicks']:,} clicks, {by_property['impressions']:,} impressions"))]
+                     if "clicks" in by_property else [])
+                  + ([("Clicks carried by query rows", _esc(f"{qp_cov:.0%}"))] if qp_cov is not None else []))
             + (_subhead("Striking distance (position 8-15)") + _table(["Query", "Page", "Position", "Impressions", "Upside at position 3"], sd_rows) if sd_rows else "")
             + (_subhead("Low CTR for the position") + _table(["Query", "Page", "Position", "CTR", "Site median"], lc_rows) if lc_rows else "")
             + (_subhead("Decaying pages (clicks per window)") + _table(["Page", "Clicks, oldest to latest", "Pattern"], dc_rows) if dc_rows else "")
+            + (_subhead("Traffic level changes (daily)") + _table(["Date", "Metric", "Direction", "Before, a day", "After, a day", "Change %"], cp_rows) if cp_rows else "")
+            + (_subhead("Branded vs non-branded (Google's classification)") + _table(["Class", "Clicks", "Impressions", "Share of clicks", "Clicks vs previous"], br_rows) if br_rows else "")
             + (_subhead("This property's CTR by position") + _table(["Position", "Median CTR", "Rows"], curve_rows) if curve_rows else "")
             + render_recommendations(sp)
             + "".join(f'<p class="small">{_esc(line)}</p>' for line in sp.get("limits") or [])

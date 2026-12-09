@@ -2,7 +2,7 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![AGENTS.md](https://img.shields.io/badge/AGENTS.md-compatible-blue)](https://agents.md)
-[![Version](https://img.shields.io/badge/version-1.34.1-green.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.35.1-green.svg)](CHANGELOG.md)
 [![LLM-Agnostic](https://img.shields.io/badge/LLM--Agnostic-7%2B%20platforms-purple.svg)](#platform-compatibility)
 [![GitHub Marketplace](https://img.shields.io/badge/Marketplace-Ultimate%20SEO%20%2B%20GEO%20audit-blue?logo=github)](https://github.com/marketplace/actions/ultimate-seo-geo-audit)
 
@@ -235,7 +235,7 @@ Each finding carries a severity, a lane (Auto: safe to apply without sign-off; A
 The repository is also a GitHub Action, [listed on the GitHub Marketplace](https://github.com/marketplace/actions/ultimate-seo-geo-audit). It runs the audit, writes the digest to the job summary, prints findings as annotations, and fails the build on a score threshold or on critical findings:
 
 ```yaml
-- uses: mykpono/ultimate-seo-geo@v1.34.1
+- uses: mykpono/ultimate-seo-geo@v1.35.1
   with:
     url: https://staging.example.com/
     fail-on: critical      # or warning
@@ -411,7 +411,7 @@ In CI, `--format none --json seo-summary.json --fail-under 70 --fail-on critical
 | `gsc_query.py` | Google Search Console queries (Tier 1, OAuth) |
 | `link_opportunities.py` | Pages that name a target's topic but do not link to it: the sentence and the anchor |
 | `index_coverage_diff.py` | GSC Page indexing week over week from two exports: what moved, why, one reason to investigate |
-| `gsc_insights.py` | GSC opportunities: striking distance, low CTR vs the site's own curve, cannibalisation, decay, serve map (Tier 1) |
+| `gsc_insights.py` | GSC opportunities: striking distance, low CTR vs the site's own curve, cannibalisation, decay, serve map, daily level changes, branded split; windows end on the last settled day and report how much of the totals the rows carry (Tier 1) |
 | `gsc_export.py` | GSC data export (Tier 1, OAuth) |
 | `ga4_report.py` | GA4 organic and AI-assistant referral traffic (Tier 2, OAuth) |
 | `page_network.py` | What rendered pages call: first-party write endpoints any website can call without a key, llms.txt endpoints, tracking vendors per page |

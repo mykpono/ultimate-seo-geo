@@ -194,21 +194,31 @@ def test_spike_topic_queries_are_set_aside_in_the_previous_window_too(monkeypatc
 # --- 5. inclusive date windows ---------------------------------------------------------
 
 class FakeGSC:
-    """Search Analytics fake: pages through rows with startRow/rowLimit like the API."""
+    """Search Analytics fake: pages through rows with startRow/rowLimit like the API.
+
+    Row requests land in .bodies; the settled-day probe (dataState "all") and the
+    no-dimension totals request are answered apart and kept out of it.
+    """
 
     def __init__(self, rows):
         self.rows = rows
         self.bodies = []
+        self.other = []
 
     def searchanalytics(self):
         return self
 
     def query(self, siteUrl, body):
-        self.bodies.append(body)
+        (self.bodies if body.get("dimensions") and body.get("dataState") != "all" else self.other).append(body)
         self._body = body
         return self
 
     def execute(self):
+        if self._body.get("dataState") == "all":
+            return {"rows": [], "metadata": {"firstIncompleteDate": "2026-09-27"}}
+        if not self._body.get("dimensions"):
+            return {"rows": [{"clicks": sum(r["clicks"] for r in self.rows),
+                              "impressions": sum(r["impressions"] for r in self.rows)}]}
         start = self._body.get("startRow", 0)
         return {"rows": self.rows[start:start + self._body["rowLimit"]]}
 

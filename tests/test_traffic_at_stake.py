@@ -207,3 +207,23 @@ def test_cli_rejects_an_unreadable_pages_file(tmp_path, monkeypatch, capsys):
     with pytest.raises(SystemExit) as exc:
         gr.main()
     assert exc.value.code == 2 and "--gsc-pages" in capsys.readouterr().err
+
+
+def test_search_performance_panel_shows_settled_day_totals_level_changes_and_branded():
+    sp = {"windows": {"current": ["2026-11-08", "2026-12-05"]}, "query_page_rows": 10, "truncated": [],
+          "settled": {"settled_through": "2026-12-05", "source": "api_metadata"},
+          "coverage": {"totals": {"by_property": {"clicks": 1234, "impressions": 56789}},
+                       "query_page_rows": {"clicks_share": 0.62}},
+          "change_points": {"count": 1, "items": [{"date": "2026-10-02", "metric": "clicks", "direction": "drop",
+                                                   "before": {"daily_mean": 200.0}, "after": {"daily_mean": 120.0},
+                                                   "rel_change_pct": -40.0}]},
+          "branded": {"current": {"branded": {"clicks": 300, "impressions": 2000, "clicks_share": 0.33},
+                                  "non_branded": {"clicks": 500, "impressions": 20000, "clicks_share": 0.55}},
+                      "change": {"branded": {"clicks_pct": 0.07}, "non_branded": {"clicks_pct": -0.375}}},
+          "issues": []}
+    data = _data(search_performance=sp)
+    html = gr.generate_html(data, gr.calculate_overall_score(data))
+    assert "Last settled day" in html and "2026-12-05" in html
+    assert "1,234 clicks, 56,789 impressions" in html and "Clicks carried by query rows" in html and "62%" in html
+    assert "Traffic level changes (daily)" in html and "2026-10-02" in html
+    assert "Branded vs non-branded" in html and "-38%" in html
