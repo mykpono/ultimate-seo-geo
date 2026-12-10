@@ -501,13 +501,53 @@ def sections_gap(sitemap_urls: list, crawled_listable: list, crawled_not_listed:
     return out
 
 
-def reconcile_with_graph(entries: list[dict], graph: dict) -> tuple[dict, list[dict]]:
+MAX_SITEMAP_PROBES = 50
+
+
+def all_sitemap_entries(entries: list[dict], graph: dict) -> list[dict]:
+    """The primary sitemap's entries plus every other sitemap the crawl read (robots.txt
+    can list several; an old one left there is how retired URLs stay submitted)."""
+    import site_graph
+    seen = {site_graph.page_key(e["url"]) for e in entries}
+    out = list(entries)
+    for url, info in ((graph.get("sitemap") or {}).get("urls") or {}).items():
+        key = site_graph.page_key(url)
+        if key not in seen:
+            seen.add(key)
+            out.append({"url": url, "lastmod": (info or {}).get("lastmod"), "source": (info or {}).get("source")})
+    return out
+
+
+def probe_uncrawled(entries: list[dict], graph: dict, fetch=None, limit: int = MAX_SITEMAP_PROBES) -> dict:
+    """Request sitemap URLs the crawl never fetched (nothing links to them): {page_key: {status, final_url}}.
+
+    Retired URLs are exactly these: unlinked, still submitted, and redirecting or dead.
+    """
+    import site_graph
+    fetch = fetch or site_graph.fetch_url
+    pages = graph.get("pages", {})
+    failed = {site_graph.page_key(f["url"]) for f in (graph.get("crawl") or {}).get("failed", [])}
+    out = {}
+    for e in entries:
+        key = site_graph.page_key(e["url"])
+        if key in pages or key in failed or key in out or not site_graph.is_page_url(e["url"]):
+            continue
+        if len(out) >= limit:
+            break
+        res = fetch(e["url"])
+        out[key] = {"status": res.get("status"), "final_url": res.get("final_url") or e["url"]}
+    return out
+
+
+def reconcile_with_graph(entries: list[dict], graph: dict, probed: dict | None = None) -> tuple[dict, list[dict]]:
     """Sitemap vs crawl: what is crawled but unlisted, and what is listed but
     non-200, redirected, noindex, canonicalised elsewhere, or (only after a
-    complete crawl) never reached by a link."""
+    complete crawl) never reached by a link. ``probed`` holds the status of
+    sitemap URLs the crawl did not fetch (probe_uncrawled)."""
     import site_graph  # local import: keeps the default path free of bs4
     pages = graph.get("pages", {})
     crawl = graph.get("crawl", {})
+    probed = probed or {}
     sm_keys = {site_graph.page_key(e["url"]): e["url"] for e in entries}
     failed = {site_graph.page_key(f["url"]): f for f in crawl.get("failed", [])}
 
@@ -541,10 +581,31 @@ def reconcile_with_graph(entries: list[dict], graph: dict) -> tuple[dict, list[d
     for key, f in failed.items():
         if key in sm_keys and (f.get("status") or 0) >= 400:
             non_200.append({"url": sm_keys[key], "status": f.get("status")})
+    retired = set()
+    for key, r in probed.items():
+        if key not in sm_keys:
+            continue
+        if (r.get("status") or 0) >= 400:
+            non_200.append({"url": sm_keys[key], "status": r.get("status")})
+            retired.add(key)
+        elif r.get("final_url") and site_graph.page_key(r["final_url"]) != key:
+            redirected.append({"url": sm_keys[key], "final_url": r["final_url"]})
+            retired.add(key)
     if crawl.get("complete"):
         # A page reached through a redirect is reached: count each crawled page's final URL too.
         reached = set(pages) | {site_graph.page_key(p["final_url"]) for p in pages.values() if p.get("final_url")}
-        unreached = [u for k, u in sm_keys.items() if k not in reached and k not in failed and site_graph.is_page_url(u)]
+        unreached = [u for k, u in sm_keys.items()
+                     if k not in reached and k not in failed and k not in retired and site_graph.is_page_url(u)]
+    home_key = site_graph.page_key(graph.get("site") or "") if graph.get("site") else None
+    to_home = [r for r in redirected if home_key and site_graph.page_key(r["final_url"] or "") == home_key
+               and site_graph.page_key(r["url"]) != home_key]
+    # A sitemap file whose every URL redirects or fails lists only retired URLs.
+    by_source: dict = {}
+    problem_keys = {site_graph.page_key(r["url"]) for r in redirected} | {site_graph.page_key(n["url"]) for n in non_200}
+    for e in entries:
+        if e.get("source"):
+            by_source.setdefault(e["source"], []).append(site_graph.page_key(e["url"]) in problem_keys)
+    retired_sitemaps = [{"sitemap": src, "urls": len(flags)} for src, flags in by_source.items() if flags and all(flags)]
 
     result = {
         "graph_site": graph.get("site"),
@@ -553,6 +614,9 @@ def reconcile_with_graph(entries: list[dict], graph: dict) -> tuple[dict, list[d
         "crawled_pages": len(pages),
         "crawled_not_in_sitemap": {"count": len(crawled_not_listed), "examples": sorted(crawled_not_listed)[:10]},
         "sitemap_redirect": {"count": len(redirected), "examples": redirected[:10]},
+        "sitemap_redirect_to_home": {"count": len(to_home), "examples": to_home[:10]},
+        "retired_sitemaps": retired_sitemaps,
+        "probed_uncrawled": len(probed),
         "sitemap_noindex": {"count": len(noindex), "examples": noindex[:10]},
         "sitemap_canonicalised_elsewhere": {"count": len(canonical_elsewhere), "examples": canonical_elsewhere[:10]},
         "canonical_header_conflict": {"count": len(canonical_conflict), "examples": canonical_conflict[:10]},
@@ -597,6 +661,15 @@ def reconcile_with_graph(entries: list[dict], graph: dict) -> tuple[dict, list[d
     if canonical_elsewhere:
         issues.append({"severity": "warning", "finding": f"{len(canonical_elsewhere)} sitemap URL(s) canonicalise to another URL (e.g. {canonical_elsewhere[0]['url']} -> {canonical_elsewhere[0]['canonical']}).",
                        "fix": "List the canonical URL instead; Search Console reports these as 'Duplicate, submitted URL not selected as canonical'."})
+    if to_home:
+        issues.append({"severity": "high", "finding": f"{len(to_home)} sitemap URL(s) redirect to the homepage (e.g. {to_home[0]['url']}). "
+                       "Google treats a blanket redirect to an unrelated page as a soft 404, so their links and rankings are lost.",
+                       "fix": "Redirect each old URL to its closest equivalent page, or return 404/410 when there is none.",
+                       "urls": [r["url"] for r in to_home[:10]]})
+    for rs in retired_sitemaps:
+        issues.append({"severity": "warning", "finding": f"Sitemap {rs['sitemap']} lists only retired URLs: all {rs['urls']} redirect or fail.",
+                       "fix": "Remove it from robots.txt and from Search Console; a sitemap should list live, final URLs only.",
+                       "urls": [rs["sitemap"]]})
     if redirected:
         issues.append({"severity": "warning", "finding": f"{len(redirected)} sitemap URL(s) redirect (e.g. {redirected[0]['url']} -> {redirected[0]['final_url']}).",
                        "fix": "List final URLs only."})
@@ -884,7 +957,8 @@ def check_sitemaps(
         if reconcile_graph:
             import site_graph  # local import: the default path must not need bs4
             graph = site_graph.load_graph(reconcile_graph)
-            out["reconcile"], extra = reconcile_with_graph(entries, graph)
+            every = all_sitemap_entries(entries, graph)
+            out["reconcile"], extra = reconcile_with_graph(every, graph, probe_uncrawled(every, graph))
             out["issues"].extend(extra)
 
     # --- Score ---

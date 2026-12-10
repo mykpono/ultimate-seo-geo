@@ -2331,8 +2331,10 @@ def build_digest(summary: dict, max_findings: int = DIGEST_MAX_FINDINGS) -> str:
     sampled = summary.get("sampled_pages") or []
     if sampled:
         lines += ["", "## Pages to open yourself",
-                  "The scripts check these pages' format; only reading them shows whether the markup and "
-                  "the text tell the truth (prices, stock, ratings, FAQs, canonicals, headings)."]
+                  "Before you write the audit, fetch each page below and compare its JSON-LD, canonical and "
+                  "robots tags with what it shows: prices, stock, ratings, FAQs, headings, alt text. Also "
+                  "request a few old URLs (retired sitemaps, links to removed sections) and see where they "
+                  "land. The scripts check format only; this report is the floor of the audit, not its ceiling."]
         lines += [f"- {_digest_text(p.get('url'), 200)} ({p.get('page_type') or 'page'})" for p in sampled[:15]]
 
     counts = summary.get("counts") or {}

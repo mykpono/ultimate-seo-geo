@@ -196,3 +196,40 @@ def test_extract_page_uses_the_plain_text_trail():
             '<body><p><a href="/">Home</a> › Whitening</p></body></html>')
     page = site_graph.extract_page(html, S + "/whitening/", "ex.com")
     assert page["breadcrumb_visible"] == ["Home", "Whitening"] and page["breadcrumb_jsonld"] == ["Home", "Whitening"]
+
+
+# --- retired sitemap URLs ----------------------------------------------------------
+
+def test_uncrawled_sitemap_urls_are_probed_and_blanket_home_redirects_flagged():
+    pages = [_page(S + "/"), _page(S + "/schedule/")]
+    graph = _graph(pages)
+    graph["sitemap"] = {"urls": {S + "/shop/a/": {"source": S + "/sitemap-2024.xml"},
+                                 S + "/shop/b/": {"source": S + "/sitemap-2024.xml"},
+                                 S + "/old-plan/": {"source": S + "/sitemap-2024.xml"}}}
+    entries = sc.all_sitemap_entries([{"url": S + "/", "lastmod": None, "source": S + "/sitemap.xml"},
+                                      {"url": S + "/schedule/", "lastmod": None, "source": S + "/sitemap.xml"}], graph)
+    assert len(entries) == 5
+    answers = {S + "/shop/a/": (200, S + "/"), S + "/shop/b/": (200, S + "/"), S + "/old-plan/": (404, S + "/old-plan/")}
+    seen = []
+
+    def fetch(url):
+        seen.append(url)
+        status, final = answers[url]
+        return {"status": status, "final_url": final}
+
+    probed = sc.probe_uncrawled(entries, graph, fetch=fetch)
+    assert sorted(seen) == sorted(answers)                       # crawled pages are not fetched again
+    r, issues = sc.reconcile_with_graph(entries, graph, probed)
+    assert r["sitemap_redirect_to_home"]["count"] == 2
+    assert r["retired_sitemaps"] == [{"sitemap": S + "/sitemap-2024.xml", "urls": 3}]
+    assert r["sitemap_unreached_by_crawl"]["count"] == 0          # retired URLs are not orphans
+    findings = " ".join(i["finding"] for i in issues)
+    assert "redirect to the homepage" in findings and "lists only retired URLs" in findings
+    assert any(n["status"] == 404 for n in r["sitemap_non_200"]["examples"])
+
+
+def test_probe_count_is_capped():
+    graph = _graph([_page(S + "/")])
+    entries = [{"url": f"{S}/p{i}/", "lastmod": None, "source": "sm"} for i in range(10)]
+    probed = sc.probe_uncrawled(entries, graph, fetch=lambda u: {"status": 200, "final_url": u}, limit=3)
+    assert len(probed) == 3

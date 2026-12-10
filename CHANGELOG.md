@@ -35,6 +35,17 @@ D-020: behaviour fixes plus additive output keys; the Health Score weights are u
 - **The agent reads the sampled pages.** The digest lists them under "Pages to open yourself"
   (`sampled_pages` in the summary), and procedure 02 tells the agent to open each one and check
   the markup against the text, and to request a few retired URLs to see where they land.
+- **Retired sitemap URLs.** The sitemap comparison used only the primary sitemap and only pages
+  the crawl reached, so an old sitemap still listed in robots.txt, and URLs nothing links to any
+  more, were never checked. It now reads every sitemap the crawl found and requests up to 50
+  listed URLs the crawl did not fetch. New findings: sitemap URLs that redirect to the homepage
+  (High: a blanket redirect is treated as a soft 404) and a sitemap whose every URL redirects or
+  fails (`sitemap_redirect_to_home`, `retired_sitemaps`).
+- **JavaScript that adds noindex.** `mobile_view.py` already renders sampled pages; it now
+  compares the rendered robots meta tag with the served HTML's (from the crawl) and flags pages
+  where JavaScript adds noindex (`mobile_view.js_noindex`).
+- **The digest tells the agent to read the sampled pages** before writing the audit, so the
+  instruction reaches it even when it does not open procedure 02.
 - **Plain-text breadcrumbs.** A trail written as text, such as `<p><a href="/">Home</a> › Shoes</p>`,
   was not seen as a visible breadcrumb, so `navigation_checker.py` reported BreadcrumbList JSON-LD
   "without a visible breadcrumb" on pages that show one. `site_graph.py` now reads such a trail
