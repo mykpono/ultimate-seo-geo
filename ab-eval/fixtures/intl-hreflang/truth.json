@@ -1,0 +1,60 @@
+{
+  "case": "intl-hreflang",
+  "site_name": "Kettle & Co (tea shop, EN/DE/FR)",
+  "difficulty": "basic",
+  "prompt": "Audit the website at {url} for SEO and AI-search visibility. List the problems you find, most important first, with the evidence for each and how to fix it.",
+  "issues": [
+    {
+      "id": "i1",
+      "severity": "high",
+      "category": "hreflang",
+      "title": "German homepage is canonicalised to the English page",
+      "detail": "/de/ has rel=canonical {{BASE}}/en/, telling Google the German page is a duplicate of the English one; the German page will drop out of the index."
+    },
+    {
+      "id": "i2",
+      "severity": "high",
+      "category": "hreflang",
+      "title": "Missing return hreflang on /de/",
+      "detail": "/en/ and /fr/ declare /de/ as the German alternate, but /de/ only declares de and fr \u2014 no en (or x-default) return link, so the en<->de pair is ignored."
+    },
+    {
+      "id": "i3",
+      "severity": "medium",
+      "category": "hreflang",
+      "title": "Invalid hreflang code en-UK",
+      "detail": "/en/teas/ uses hreflang=\"en-UK\"; the region code for the United Kingdom is GB (en-GB). en-UK is invalid and ignored."
+    },
+    {
+      "id": "i4",
+      "severity": "medium",
+      "category": "hreflang",
+      "title": "hreflang points to a redirecting URL",
+      "detail": "/en/teas/ lists the French alternate as /fr/teas/, which permanently redirects to /fr/thes/. hreflang targets must be the final canonical URL."
+    },
+    {
+      "id": "i5",
+      "severity": "low",
+      "category": "i18n",
+      "title": "German page declares lang=\"en\"",
+      "detail": "/de/ has <html lang=\"en\"> although the content is German."
+    }
+  ],
+  "decoys": [
+    {
+      "id": "d1",
+      "title": "/fr/ hreflang set",
+      "detail": "/fr/ declares a complete reciprocal set (en, de, fr, x-default) with a self canonical."
+    },
+    {
+      "id": "d2",
+      "title": "x-default points to the language chooser at /",
+      "detail": "Using the language-selector page as x-default is correct."
+    },
+    {
+      "id": "d3",
+      "title": "Each language has different text",
+      "detail": "The pages are real translations, not duplicate content."
+    }
+  ]
+}

@@ -1,0 +1,50 @@
+{
+  "trailingSlash": true,
+  "redirects": [
+    {
+      "source": "/plans/",
+      "destination": "/pricing/",
+      "permanent": false
+    },
+    {
+      "source": "/old-docs/",
+      "destination": "/docs/",
+      "permanent": true
+    }
+  ],
+  "headers": [
+    {
+      "source": "/blog/(.*)",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex"
+        }
+      ]
+    },
+    {
+      "source": "/docs/(.*)",
+      "headers": [
+        {
+          "key": "Link",
+          "value": "<{{BASE}}/docs-v1/>; rel=\"canonical\""
+        }
+      ]
+    },
+    {
+      "source": "/internal-search/(.*)",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex"
+        }
+      ]
+    }
+  ],
+  "rewrites": [
+    {
+      "source": "/(.*)",
+      "destination": "/not-found/"
+    }
+  ]
+}

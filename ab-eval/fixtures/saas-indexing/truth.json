@@ -1,0 +1,60 @@
+{
+  "case": "saas-indexing",
+  "site_name": "Ledgerly (invoicing SaaS)",
+  "difficulty": "basic",
+  "prompt": "Audit the website at {url} for SEO and AI-search visibility. List the problems you find, most important first, with the evidence for each and how to fix it.",
+  "issues": [
+    {
+      "id": "i1",
+      "severity": "critical",
+      "category": "indexing",
+      "title": "Pricing page is noindexed",
+      "detail": "/pricing/ carries <meta name=\"robots\" content=\"noindex, follow\"> while it is listed in sitemap.xml and linked from the main nav. The main commercial page cannot rank."
+    },
+    {
+      "id": "i2",
+      "severity": "high",
+      "category": "canonicals",
+      "title": "Features page canonical points to a 404",
+      "detail": "/features/ declares rel=canonical {{BASE}}/features-old/, which returns 404."
+    },
+    {
+      "id": "i3",
+      "severity": "medium",
+      "category": "redirects",
+      "title": "Sitewide nav link goes through a redirect chain",
+      "detail": "The nav 'Pricing' link on every page points to /old-pricing/, which permanently redirects to /pricing-2023/, which permanently redirects to /pricing/ (two hops). Link directly to /pricing/."
+    },
+    {
+      "id": "i4",
+      "severity": "medium",
+      "category": "on-page",
+      "title": "Blog posts share an identical title and meta description",
+      "detail": "/blog/invoice-tips/ and /blog/late-payments/ both use <title>Ledgerly Blog</title> and the meta description 'Read the Ledgerly blog.'"
+    },
+    {
+      "id": "i5",
+      "severity": "medium",
+      "category": "internal-links",
+      "title": "Guide page is orphaned",
+      "detail": "/guide/ is in sitemap.xml but no page on the site links to it."
+    }
+  ],
+  "decoys": [
+    {
+      "id": "d1",
+      "title": "/search/ is noindexed",
+      "detail": "Internal search results should be noindex. Flagging it as a problem is a false positive."
+    },
+    {
+      "id": "d2",
+      "title": "/thank-you/ is noindexed and not in the sitemap",
+      "detail": "A post-signup confirmation page should not be indexed. Correct as is."
+    },
+    {
+      "id": "d3",
+      "title": "robots.txt disallows /app/",
+      "detail": "/app/ is the logged-in product; blocking it is correct."
+    }
+  ]
+}

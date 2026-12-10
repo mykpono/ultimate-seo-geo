@@ -61,3 +61,7 @@ tier-3-4-implementation-brief.md
 # Cursor rules that contain personal machine paths
 .cursor/rules/filesystem-access.mdc
 ultimate-seo-geo-workspace/
+
+# A/B eval run output (ab-eval/run.py)
+ab-eval/runs/
+ab-eval/dist/

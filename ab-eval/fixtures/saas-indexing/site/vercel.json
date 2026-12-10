@@ -1,0 +1,15 @@
+{
+  "trailingSlash": true,
+  "redirects": [
+    {
+      "source": "/old-pricing/",
+      "destination": "/pricing-2023/",
+      "permanent": true
+    },
+    {
+      "source": "/pricing-2023/",
+      "destination": "/pricing/",
+      "permanent": true
+    }
+  ]
+}
