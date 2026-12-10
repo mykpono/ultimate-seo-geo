@@ -1,14 +1,14 @@
 ---
 name: ultimate-seo-geo
 description: Audits and optimizes websites for search engine visibility (SEO) and AI search citation (GEO, also called AEO or answer engine optimization), covering technical health, E-E-A-T content scoring, domain authority, structured data, rich results, and entity signals. Use when running SEO audits, diagnosing traffic drops or ranking losses, generating Schema.org JSON-LD, checking Core Web Vitals, crawlability, robots.txt, sitemaps, hreflang, backlinks, planning content strategy or site migrations, fixing indexing issues, or optimizing for AI search: AI Overviews, AI Mode, ChatGPT, and Perplexity. NOT for paid ads (PPC/SEM), social media strategy, email marketing, or general web development unrelated to search.
-version: 1.35.0
+version: 1.35.1
 ---
 
 # Ultimate SEO + GEO — LLM-Agnostic SEO Agent
 
 | Attribute | Details |
 | --- | --- |
-| **Version** | 1.35.0 |
+| **Version** | 1.35.1 |
 | **Updated** | 2026-12-02 |
 | **License** | MIT |
 | **Author** | Myk Pono |
@@ -33,7 +33,7 @@ Read **one** procedure file and at most **two** topical `references/*.md` files 
 | Goal | Read | Run |
 |------|------|-----|
 | Quick look ("how does my site look?", first call, no time for a crawl) | — | `generate_report.py URL --quick`: prints a digest of the homepage checks. Its number is **not** a Health Score; offer the full audit |
-| Full scored audit | `procedures/02-full-site-audit.md` | `generate_report.py --json summary.json --digest digest.md`, then read `digest.md` |
+| Full scored audit | `procedures/02-full-site-audit.md` | `generate_report.py --json summary.json --digest digest.md`; read `digest.md`, open the pages it lists |
 | AI citations / GEO | `procedures/03-geo-ai-search.md`, `ai-search-geo.md` | `robots_checker.py`, `entity_checker.py`, `citability_checker.py`, `llms_txt_checker.py` |
 | Content, E-E-A-T, AI-drafted text | `procedures/06-content-eeat-and-pruning.md`, `eeat-framework.md` or `ai-generated-content-artifacts.md` | `article_seo.py`, `readability.py`, `content_quality.py`, `main_content_attributes.py` |
 | Schema | `procedures/05-schema-structured-data.md`, `schema-types.md` | `validate_schema.py`, `page_entities.py` |
@@ -70,10 +70,11 @@ Before routing, determine which audit context applies. This controls what output
 
 | Signal | Context | What's Allowed |
 |---|---|---|
-| User says "my site", "our site", "I own", provides GSC/GA4 access, or confirms backend access | **Internal Mode** | Full scored audit, every script eligible, Execute mode available, /100 Health Score valid |
-| External URL the user does not own (competitor, prospect, reference site) | **Competitive Mode** | Surface crawl only (homepage + up to 20 pages), no /100 Health Score, Execute mode disabled, all output labeled **"External Observation Only"** |
+| User says "my site", "our site", "I own", gives GSC/GA4 or backend access | **Internal Mode** | Full scored audit, every script, Execute mode, /100 Health Score |
+| Bare URL, no ownership signal | **Internal Mode (default)** | Full audit (`generate_report.py`, not `--quick`) without asking; Execute needs confirmed access |
+| User says the site is not theirs | **Competitive Mode** | Read-only scripts, homepage + ≤20 pages; no /100 score or Execute; label **"External Observation Only"** |
 
-**When in doubt, ask:** "Is this your site, or are you analyzing a competitor?"
+Scripts read only public pages: ownership never gates a check.
 
 This skill operates in three modes. Identify which mode applies before touching anything else.
 

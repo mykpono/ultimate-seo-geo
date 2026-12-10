@@ -1,5 +1,57 @@
 # Changelog
 
+## [1.35.1] - 2026-12-09
+
+A full audit now runs by default and catches the indexing faults it used to miss. Patch per
+D-020: behaviour fixes plus additive output keys; the Health Score weights are unchanged.
+
+### Fixed
+- **A bare URL gets the full audit.** SKILL.md and AGENTS.md sent a URL with no ownership
+  signal to Competitive Mode, so the agent did a surface pass and skipped the scripts. It now
+  runs the full scored audit (`generate_report.py`, not `--quick`) without asking. Only a site
+  the user says is not theirs is labelled "External Observation Only". Ownership never decides
+  whether a check runs, since every script only reads public pages.
+- **Sitemap honours `X-Robots-Tag`.** The sitemap/crawl reconcile counted only the robots meta
+  tag, so URLs noindexed by a response header were missed. `site_graph.py` now also records the
+  canonical sent in an HTTP `Link` header (`http_canonical`), and sitemap URLs reached through a
+  redirect are no longer reported as unreached.
+- **HTML and header canonicals that disagree** are a High finding, in the sitemap reconcile
+  (`canonical_header_conflict`) and in the canonical check.
+- **Canonicals on crawled pages.** In a full report `canonical_checker.py` reads the site graph
+  (`--graph`), so it flags canonical conflicts, noindex plus a canonical elsewhere, and pages
+  that canonicalise to another URL (such as blog page 2 pointing at page 1), not only the
+  homepage.
+- **Soft-404 probe.** `broken_links.py` requests a URL that cannot exist; a 200 answer is a High
+  finding (`soft-404-unknown-urls`).
+- **robots.txt blocking CSS/JS.** `robots_checker.py` lists same-host stylesheets and scripts on
+  the homepage that Googlebot may not fetch (`blocked_render_assets`), a High finding.
+- **Pages beyond the homepage.** The page checks read only the audited URL, so a fault in the
+  product, article or FAQ template went unreported. New display-only `page_sample.py` takes up
+  to three pages of each page type from the crawl (15 in all) and checks each for more than one
+  H1, conflicting canonical tags, images with no alt, and JSON-LD that breaks Google's rules or
+  contradicts the page: a non-numeric Offer price, InStock on a sold-out page, a schema price no
+  visible price matches, a rating from zero reviews, self-serving stars on the site's own
+  business, and FAQ answers the page does not show. One finding per fault names every page.
+- **The agent reads the sampled pages.** The digest lists them under "Pages to open yourself"
+  (`sampled_pages` in the summary), and procedure 02 tells the agent to open each one and check
+  the markup against the text, and to request a few retired URLs to see where they land.
+- **Retired sitemap URLs.** The sitemap comparison used only the primary sitemap and only pages
+  the crawl reached, so an old sitemap still listed in robots.txt, and URLs nothing links to any
+  more, were never checked. It now reads every sitemap the crawl found and requests up to 50
+  listed URLs the crawl did not fetch. New findings: sitemap URLs that redirect to the homepage
+  (High: a blanket redirect is treated as a soft 404) and a sitemap whose every URL redirects or
+  fails (`sitemap_redirect_to_home`, `retired_sitemaps`).
+- **JavaScript that adds noindex.** `mobile_view.py` already renders sampled pages; it now
+  compares the rendered robots meta tag with the served HTML's (from the crawl) and flags pages
+  where JavaScript adds noindex (`mobile_view.js_noindex`).
+- **The digest tells the agent to read the sampled pages** before writing the audit, so the
+  instruction reaches it even when it does not open procedure 02.
+- **Plain-text breadcrumbs.** A trail written as text, such as `<p><a href="/">Home</a> › Shoes</p>`,
+  was not seen as a visible breadcrumb, so `navigation_checker.py` reported BreadcrumbList JSON-LD
+  "without a visible breadcrumb" on pages that show one. `site_graph.py` now reads such a trail
+  when it starts with a link and the page has BreadcrumbList markup or the trail starts at Home.
+- **Severities.** Missing Open Graph tags (social link previews) and a missing Organization
+  node or `sameAs` were Critical and crowded out real indexing faults. They are now warnings.
 ## [1.35.0] - 2026-12-08
 
 Search Console figures you can quote. Minor per D-020: two new analyses and new output fields.

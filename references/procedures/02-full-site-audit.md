@@ -8,6 +8,8 @@
 
 **In a bash-capable environment**: Run `python scripts/generate_report.py https://example.com --output report.html --json summary.json --digest digest.md` first. **Read `digest.md`, not `summary.json`**: it carries the score, group scores, every non-info finding (ID, severity, lane, fix), the action plan and the open questions in about a tenth of the tokens. Open `summary.json` only to copy one finding's `evidence`, `impact` or `falsifiability` fields by its ID; it stays the score source that `report_lint.py` checks. The run covers the **bundled analysis pipeline** in `generate_report.py` (robots, security, social, redirects, llms.txt, links, PageSpeed, entities, hreflang, duplicates, sitemap discovery, local signals, IndexNow probe, on-page parse, readability, article SEO, JSON-LD validation, image alt coverage, and — from one shared 80-page crawl — page-type coverage, navigation and site architecture, shown but not weighted; § 26). Then use `finding_verifier.py` to deduplicate at the end. For any single dimension, run the matching script from **`references/audit-script-matrix.md`** or **§21**.
 
+**Then read the pages yourself: the report is the floor of the audit, not its ceiling.** The scripts read the homepage closely and only sample other pages; the digest's `## Pages to open yourself` lists them (up to three per page type). Fetch each one, and any page a finding names, and compare its JSON-LD, canonical and robots tags with what the page shows: prices, stock, ratings and review counts, FAQ text, opening hours, headings, image alt text. Request a few retired URLs (old sitemaps, old paths in links) and see where they land: a blanket redirect to the homepage is a soft 404. Report what you confirm this way as findings, each with its page and the quoted evidence.
+
 **If the digest opens with `⚠ THROTTLED`**, the site rate-limited the run: the listed checks were discarded and are not in the score. Do not deliver that audit. Wait 1–2 minutes and re-run with `--polite`; if the site still throttles, deliver with those checks listed as not measured and say why.
 
 **Evidence Integrity** — the table in `SKILL.md` (Global guardrails) applies in full. Two more rows for audits: a **thin content** finding needs `readability.py` and `duplicate_content.py` both to have run, and **schema "not found" on a CMS site** needs the Rich Results Test or a browser check, because Yoast, RankMath and AIOSEO inject JSON-LD with client-side JS that raw HTML cannot show.
@@ -166,7 +168,7 @@ For a 3-finding excerpt showing the output format, see `references/audit-output-
 
 1. Every Critical and High finding has Evidence from script output or an observed page; otherwise downgrade it to Medium.
 2. No duplicates: run `finding_verifier.py` when findings came from more than one source.
-3. Scope: a scored audit only for a site the user owns; a competitor's site is labelled "External Observation Only" and not scored.
+3. Scope: a URL with no ownership signal gets this full scored audit (run it, don't ask first). Only a site the user says is not theirs is labelled "External Observation Only" and not scored.
 4. Every fix names the page, element, file or template to change.
 5. No authority-claiming YMYL schema (MedicalWebPage, LegalService, FinancialProduct and similar) without verified credentials.
 6. No 10+ page changes with no ranking effect (removing `keywords` meta, cosmetic HTML).

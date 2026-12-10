@@ -401,7 +401,7 @@ def run_entity_check(url: str, entity_name: str = "", kg_api_key: str = "") -> d
 
     if not entities:
         issues.append({
-            "severity": "Critical",
+            "severity": "Warning",
             "area": "Schema",
             "finding": "No Organization/Person entity found in JSON-LD.",
             "fix": "Add Organization or Person schema with name, url, logo, and sameAs properties.",
@@ -409,7 +409,7 @@ def run_entity_check(url: str, entity_name: str = "", kg_api_key: str = "") -> d
 
     if entities and not all_same_as:
         issues.append({
-            "severity": "Critical",
+            "severity": "Warning",
             "area": "sameAs",
             "finding": "Entity schema exists but has no sameAs properties.",
             "fix": "Add sameAs URLs pointing to Wikipedia, LinkedIn, Twitter/X, etc.",
