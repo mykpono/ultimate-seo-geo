@@ -1,5 +1,29 @@
 # Changelog
 
+## [1.37.0] - 2026-12-16
+
+A GEO / AEO playbook. Minor per D-020: new guidance, no script or score changes.
+
+### Added
+- **`references/geo-aeo-playbook.md`**: one place for field methods around AI search, in five
+  sections (queries and regexes, prompts, processes, tactics, source log). Every entry is marked
+  `Tested` (run here, result noted) or `Reported` (a practitioner's claim, not to be presented as
+  fact). Entries near the spam-policy line (§ 19 rule 10c) carry a boundary note. First entries:
+  - Two Search Console query regexes for real buyer questions (queries of seven or more words;
+    queries that start with a question word), with notes from a live run. Queries of 12+ words
+    are read as agent searches, as `gsc_insights.py` already treats them.
+  - Bing Webmaster AI Performance queries, customer emails and competitor reviews as question
+    sources; five brand-check prompts.
+  - Processes: a citation map (questions → runs → cited pages by type → monthly re-run),
+    correcting what engines say about the brand, and a striking-distance page-gap comparison
+    against the top 3 ranking pages.
+  - The file is read on demand from §3 step 8, §7 and the sampling method in `ai-search-geo.md`,
+    so the GEO route stays inside its context budget.
+- `link-building.md`: Bing Webmaster Tools Backlinks and the Ahrefs free backlink checker as free
+  backlink sources next to CommonCrawl.
+- `keyword-strategy.md`: Google Trends named as the source for the Trend Direction factor.
+- `optional-extensions-mcp.md`: Jina Reader as a no-key way to read a public page as Markdown.
+
 ## [1.36.0] - 2026-12-09
 
 Report files are named after the website. Minor per D-020: the default output file names change.

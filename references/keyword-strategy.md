@@ -242,6 +242,8 @@ score at 1.0 and made every keyword fall into P3 regardless of merit.)
 | Search Intent Match | 15% |
 | Trend Direction | 10% |
 
+Trend Direction comes from Google Trends (free): compare the last 12 months with the 12 before, and check the 5-year view so a seasonal peak is not read as growth. No Trends data: score it neutral and say so.
+
 | Priority | Score | Action |
 |---|---|---|
 | P0 — Must Target | 4.0–5.0 | Create content immediately |
