@@ -180,6 +180,9 @@ python scripts/validate_schema.py page.html --json
 python scripts/page_entities.py https://example.com/page --json
 python scripts/page_entities.py https://example.com/page --check-only --json   # links only, no proposals
 
+# Decision content on a category, product, comparison or best-of page (display-only)
+python scripts/decision_content.py https://example.com/collections/blenders --json
+
 # Check AI crawler access
 python scripts/robots_checker.py https://example.com
 
