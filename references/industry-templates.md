@@ -122,7 +122,7 @@ Load when § 2 business type detection identifies a specific industry.
 
 ### Content Priority Order
 
-1. **Category page optimization** — biggest traffic volume for e-commerce
+1. **Category page optimization** — biggest traffic volume for e-commerce; add a decision block, not a generic intro (`references/decision-content.md`)
 2. **Product page E-E-A-T + schema** — conversion + rich results
 3. **Buying guides** (TOFU — drive top-of-funnel organic)
 4. **Comparison pages** (BOFU — highest purchase intent)

@@ -1,14 +1,14 @@
 ---
 name: ultimate-seo-geo
 description: Audits and optimizes websites for search engine visibility (SEO) and AI search citation (GEO, also called AEO or answer engine optimization), covering technical health, E-E-A-T content scoring, domain authority, structured data, rich results, and entity signals. Use when running SEO audits, diagnosing traffic drops or ranking losses, generating Schema.org JSON-LD, checking Core Web Vitals, crawlability, robots.txt, sitemaps, hreflang, backlinks, planning content strategy or site migrations, fixing indexing issues, or optimizing for AI search: AI Overviews, AI Mode, ChatGPT, and Perplexity. NOT for paid ads (PPC/SEM), social media strategy, email marketing, or general web development unrelated to search.
-version: 1.36.1
+version: 1.37.1
 ---
 
 # Ultimate SEO + GEO — LLM-Agnostic SEO Agent
 
 | Attribute | Details |
 | --- | --- |
-| **Version** | 1.36.1 |
+| **Version** | 1.37.1 |
 | **Updated** | 2026-12-16 |
 | **License** | MIT |
 | **Author** | Myk Pono |
@@ -46,7 +46,7 @@ Read **one** procedure file and at most **two** topical `references/*.md` files 
 | Strategy / roadmap | `procedures/16-strategy-roadmap.md` | — |
 | Links / authority | `procedures/09-link-building-internal.md`, `link-building.md` or `cite-domain-rating.md` | `internal_links.py`, `broken_links.py`, `link_profile.py` |
 | Local and maps | `procedures/12-local-seo.md` or `25-maps-intelligence.md`, `local-seo.md` | `local_signals_checker.py`, `maps_checker.py` |
-| E-commerce | `procedures/24-ecommerce-seo.md` | `ecommerce_schema.py`, `validate_schema.py` |
+| E-commerce | `procedures/24-ecommerce-seo.md` | `ecommerce_schema.py`, `validate_schema.py`, `decision_content.py` |
 | Images · international · programmatic | `procedures/13-…`, `14-…`, `15-…` with `image-seo.md`, `international-seo.md`, `programmatic-seo.md` | `image_checker.py`, `hreflang_checker.py`, `programmatic_seo_auditor.py` |
 | Migration | `procedures/20-site-migration.md`, `site-migration.md` | `redirect_checker.py` |
 | Traffic drop, analytics, GSC / GA4 | `procedures/10-analytics-reporting.md`, `analytics-reporting.md` | `gsc_insights.py`, `ga4_report.py`, `google_api_tier.py` |
