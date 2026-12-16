@@ -1,5 +1,36 @@
 # Changelog
 
+## [1.37.0] - 2026-12-16
+
+Decision content on commercial pages. Minor per D-020: a guidance refresh and one new script.
+The new check is display-only; the Health Score and its weights are unchanged.
+
+### Added
+- **`scripts/decision_content.py`** looks for five kinds of decision content on a category,
+  product, comparison or best-of page: named top picks, how-to-choose criteria, pros and cons,
+  who each option suits, and a comparison table. It lists what is missing for that kind of page.
+  - The page kind comes from the URL, the H1 and JSON-LD, or from `--type`. Any other page is
+    reported as not applicable. A requested `/x-vs-y` address that redirects is still read as a
+    comparison page.
+  - Pros count only when cons are labelled too. Product pages are not asked for cons.
+  - Display-only: no score, every finding is Low, English pages only. It matches wording, so the
+    guidance says to open the page before reporting a finding.
+  - Tuned on live shop, product, comparison and roundup pages before release.
+- **`references/decision-content.md`** (loaded on demand): the build order for a thin category
+  page (structure, then criteria, then fit), what each page kind needs, and the evidence with its
+  limits. The evidence is one 2026 blind-ranking test with a single AI model, so the file says not
+  to quote its win rates as expected results.
+
+### Changed
+- **Category page guidance.** §24 and the e-commerce template no longer recommend a generic
+  "200–300 word intro". They recommend a decision block: named picks, how to choose, who each
+  suits.
+- **FAQ blocks on commercial pages.** §3 and §24 now put decision content ahead of an FAQ block on
+  category, product, comparison and best-of pages. FAQPage markup is still a citability signal
+  (D-016); only the order of work changes.
+- The E-commerce context-budget ceiling rises from 30,000 to 31,000 bytes for the new pointers;
+  the long material is in the on-demand file.
+
 ## [1.36.0] - 2026-12-09
 
 Report files are named after the website. Minor per D-020: the default output file names change.

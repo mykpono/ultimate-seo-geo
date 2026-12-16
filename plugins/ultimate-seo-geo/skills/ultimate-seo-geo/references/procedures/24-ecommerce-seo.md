@@ -104,7 +104,7 @@ Within `offers`, check:
 | Faceted navigation | Filtered views canonicalized to primary category | Each filter combo = unique indexable URL |
 | Low-value filters | `noindex` on combinations with <2 products | All filter combos indexed |
 | Pagination | Pages accessible via links (crawl hints) | Orphaned paginated pages |
-| Category content | 200–300 word intro with buying guide content | No text content (thin at scale) |
+| Category content | Decision block: named picks, how to choose, who each suits (`references/decision-content.md`) | No text, or description only |
 
 **Faceted Navigation Rules:**
 - Primary category page = canonical for all filter variations
@@ -207,7 +207,7 @@ consistency defect, not two independent signals.
 | Manufacturer descriptions copied across products | Thin/duplicate content penalty | Write unique 150+ word descriptions per product |
 | Out-of-stock pages returning 404 | Lost link equity, poor UX | Keep page, show alternatives, use `Discontinued` availability |
 | Missing return/shipping schema | Lost merchant listing features | Add MerchantReturnPolicy + OfferShippingDetails |
-| Category pages with no text content | Thin content at scale | Add 200–300 word intro with category-specific buying guide content |
+| Category pages with no text content | Thin content at scale | Add a decision block (picks, criteria, fit), not a generic intro |
 | Product variants as separate URLs without ProductGroup | Cannibalization, diluted signals | Use ProductGroup schema + canonical to primary variant |
 | Review schema without real reviews | Google spam policy violation | Remove AggregateRating until genuine reviews collected |
 | Price not in schema or mismatched | Lost price display in search | Ensure schema price matches visible page price exactly |
@@ -221,7 +221,7 @@ consistency defect, not two independent signals.
 AI search engines increasingly cite product pages. For AI citation readiness:
 
 1. **Structured product summaries** — first 60 words should answer "What is this product and who is it for?"
-2. **Comparison-friendly content** — include specs tables, pro/con lists
+2. **Decision content** — named picks, how to choose, pros and cons, who each option suits; add it before an FAQ block. Check a page with `python scripts/decision_content.py URL --json` (display-only, Low findings; read the page before reporting). Build order and limits: `references/decision-content.md`
 3. **Brand authority signals** — consistent brand entity across product pages
 4. **Review richness** — real reviews with specific use cases get cited more than generic "great product" reviews
 5. **Prices and specs on the product page** — ChatGPT's price sub-queries rose from 6.0% to 8.9% of its fan-out queries in one month (Ahrefs, Aug–Sep 2026), and brand-scoped sub-queries look for the official page. State price, availability and key specs in page text, not only in a script or an image.
@@ -256,6 +256,7 @@ ChatGPT surfaces products from merchant feeds as well as the public web (OpenAI,
 | `validate_schema.py` | General JSON-LD validation |
 | `image_checker.py` | Product image optimization |
 | `duplicate_content.py` | Detect copied manufacturer descriptions |
+| `decision_content.py` | Decision content on category, product, comparison and best-of pages (display-only) |
 | `canonical_checker.py` | Faceted navigation canonical audit |
 | `sitemap_checker.py` | Product/category URL coverage in sitemap |
 
