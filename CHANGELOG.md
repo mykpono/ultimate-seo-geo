@@ -1,5 +1,50 @@
 # Changelog
 
+## [1.36.1] - 2026-12-16
+
+The skill answers even when it cannot open its own files, and writes a High-Risk file the user asked for.
+
+### Fixed
+- **No more replies that stop at "I'll start by reading…".** With no file or shell access (a plain chat,
+  an API call), the skill tried to open its procedure files and ended there with no answer. On the
+  SEO-GEO benchmark's 15 advice questions, 11 of 45 replies were like this and scored 0. `SKILL.md`
+  and `AGENTS.md` now say a file read or script is a step, never the answer: without them, answer in
+  full from knowledge and say in one line that nothing was measured.
+- **A robots.txt the user asks for is written, not withheld.** The High-Risk gate held back every
+  robots.txt, redirect map, noindex, canonical or hreflang file until the user confirmed, even when
+  the user had asked for exactly that file. A request for the file is now the confirmation: the
+  skill lists the consequences, then outputs it. Changes the skill proposes still need a yes first.
+  Updated in `SKILL.md`, `AGENTS.md`, procedure 02 and quality gate 11.
+- **Sitemaps where only some URLs have `<lastmod>` are flagged.** `sitemap_checker.py --lastmod`
+  spoke up only when no URL had one. On a live site, 86 of 120 URLs had none, the homepage among
+  them, and the audit said nothing. It now reports a warning when at least 20% of URLs lack it,
+  homepage first in the examples.
+- **Long titles and descriptions on sampled pages.** `page_sample.py` now flags titles over 60
+  characters and meta descriptions over 160 on every sampled page, not only the homepage.
+- **More checks on the sampled pages**, each one something plain Claude found on a live site and the
+  scripts did not look for. `page_sample.py` now reports:
+  - two Article, BlogPosting, NewsArticle, Product, Recipe or Event JSON-LD blocks on one page, as
+    medium when they disagree (one live site had two Article blocks with different dates and images);
+  - relative URLs in JSON-LD `image`, `logo`, `url`, `thumbnailUrl` or `contentUrl`;
+  - a missing meta description, and `og:url` that differs from the canonical;
+  - one `dateModified` day on 80% or more of the sampled pages (a bulk reset: 8 of 8 on one site);
+  - the same main text at two URLs that each canonicalise to themselves, from the crawl;
+  - a favicon that does not load, at the URL the homepage declares (or `/favicon.ico` when none).
+- **Every host variant is followed.** `redirect_checker.py --host-variants` (run by `generate_report.py`)
+  follows the other three of http/https × www/apex. One that lands on another site or an error page is
+  high, one that serves a second copy without redirecting is medium, and a `www` name that does not
+  answer is low. On a live site, `www.` 302'd to a parked page that answered 404; no check looked.
+- **Numbered copies in the sitemap.** `sitemap_checker.py --structure` flags a listed URL whose slug is
+  another listed slug plus `-2` to `-9` or `-copy` (`/post/` and `/post-2/`), the usual sign of a
+  duplicated post that went live twice.
+
+### Changed
+- **The digest ends with how to write the audit.** A new `## Writing the audit` section: number only
+  problems confirmed on the site, list info items, open questions and unmeasured checks once under
+  "Not checked", name pages and values, and order by effect. When the scripts find fewer than four
+  problems, it says to read more pages instead of padding the list. In live-site A/B runs the skill's
+  write-up lost to plain Claude's for doing exactly that. Procedure 02 gains a matching pre-delivery check.
+
 ## [1.36.0] - 2026-12-09
 
 Report files are named after the website. Minor per D-020: the default output file names change.

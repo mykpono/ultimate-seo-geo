@@ -202,6 +202,79 @@ def check_redirects(url: str, max_redirects: int = 10, timeout: int = 10) -> dic
 
 
 # ---------------------------------------------------------------------------
+# Host variants: http/https x www/apex should all reach the same site
+# ---------------------------------------------------------------------------
+
+def host_variants(url: str) -> list:
+    """The other three of {http, https} x {www, apex} for the URL's host, path kept as /."""
+    host = (urlparse(url).hostname or "").lower()
+    apex = host[4:] if host.startswith("www.") else host
+    if not apex or apex.count(".") < 1:
+        return []
+    own = (urlparse(url).scheme or "https", host)
+    out = []
+    for scheme in ("https", "http"):
+        for h in (apex, f"www.{apex}"):
+            if (scheme, h) != own:
+                out.append(f"{scheme}://{h}/")
+    return out
+
+
+def _final_status(result: dict):
+    chain = result.get("chain") or []
+    return chain[-1].get("status") if chain and chain[-1].get("final") else None
+
+
+def check_host_variants(url: str, check=None) -> dict:
+    """Follow each host variant and report the ones that do not reach the audited site.
+
+    A live A/B run (2026-12-16) had www.<site> 302 to a parked page on another
+    host that answered 404; plain Claude led with it, and no script looked.
+    """
+    check = check or check_redirects
+    home = check(url)
+    home_final = home.get("final_url") or url
+    home_host = (urlparse(home_final).hostname or "").lower()
+    rows, issues, reported = [], [], set()
+    for variant in host_variants(url):
+        r = check(variant)
+        final, status = r.get("final_url"), _final_status(r)
+        final_host = (urlparse(final).hostname or "").lower() if final else ""
+        row = {"url": variant, "final_url": final, "status": status, "hops": r.get("total_hops", 0),
+               "error": r.get("error")}
+        rows.append(row)
+        is_www = (urlparse(variant).hostname or "").startswith("www.")
+        if (urlparse(variant).hostname, final_host, status) in reported:
+            continue   # http:// and https:// of one host that end in the same place: one finding
+        before = len(issues)
+        if not final:
+            # A www name with no DNS is common and harmless to crawlers; http that fails is not.
+            issues.append({
+                "severity": "low" if is_www else "medium",
+                "finding": f"{variant} does not answer ({(r.get('error') or 'no response')[:80]})",
+                "fix": f"Point {urlparse(variant).hostname} at the site and 301 it to {home_final}, "
+                       "so people and links that use it still arrive.",
+                "evidence": f"{variant}: {(r.get('error') or 'no response')[:160]}"})
+        elif (r.get("total_hops", 0) == 0 and status and 200 <= status < 300
+              and (final_host != home_host or urlparse(final).scheme != urlparse(home_final).scheme)):
+            issues.append({
+                "severity": "medium",
+                "finding": f"{variant} serves the site itself instead of redirecting to {home_final}",
+                "fix": f"301 {variant} to {home_final}, so only one host and scheme is indexed and links consolidate.",
+                "evidence": f"{variant} answers {status} with no redirect"})
+        elif final_host != home_host or (status and status >= 400):
+            issues.append({
+                "severity": "high",
+                "finding": f"{variant} ends at {final} ({status}), not at the site",
+                "fix": f"Redirect {urlparse(variant).hostname} with a 301 to {home_final}; check the DNS "
+                       "record and the hosting provider's domain settings for this host.",
+                "evidence": " → ".join(f"{h.get('url')} [{h.get('status')}]" for h in r.get("chain") or [])})
+        if len(issues) > before:
+            reported.add((urlparse(variant).hostname, final_host, status))
+    return {"url": url, "final_url": home_final, "variants": rows, "issues": issues}
+
+
+# ---------------------------------------------------------------------------
 # Site-wide: the site's own links that redirect (--graph)
 # ---------------------------------------------------------------------------
 
@@ -371,6 +444,8 @@ def main():
     parser.add_argument("--max-checks", type=int, default=DEFAULT_MAX_CHECKS,
                         help=f"With --graph: redirecting links to follow (default {DEFAULT_MAX_CHECKS})")
     parser.add_argument("--json", "-j", action="store_true", help="Output as JSON")
+    parser.add_argument("--host-variants", action="store_true",
+                        help="also follow the http/https and www/apex variants of the (single) URL")
 
     args = parser.parse_args()
     if args.graph:
@@ -393,6 +468,13 @@ def main():
     results = []
     for url in args.urls:
         results.append(check_redirects(url))
+    if args.host_variants and len(results) == 1:
+        hosts = check_host_variants(args.urls[0])
+        results[0]["host_variants"] = hosts["variants"]
+        results[0]["issues"] = results[0]["issues"] + hosts["issues"]
+        if not args.json:
+            for issue in hosts["issues"]:
+                print(f"[{issue['severity']}] {issue['finding']}")
 
     if args.json:
         output = results if len(results) > 1 else results[0]

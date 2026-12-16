@@ -1,15 +1,15 @@
 ---
 name: ultimate-seo-geo
 description: Audits and optimizes websites for search engine visibility (SEO) and AI search citation (GEO, also called AEO or answer engine optimization), covering technical health, E-E-A-T content scoring, domain authority, structured data, rich results, and entity signals. Use when running SEO audits, diagnosing traffic drops or ranking losses, generating Schema.org JSON-LD, checking Core Web Vitals, crawlability, robots.txt, sitemaps, hreflang, backlinks, planning content strategy or site migrations, fixing indexing issues, or optimizing for AI search: AI Overviews, AI Mode, ChatGPT, and Perplexity. NOT for paid ads (PPC/SEM), social media strategy, email marketing, or general web development unrelated to search.
-version: 1.36.0
+version: 1.36.1
 ---
 
 # Ultimate SEO + GEO — LLM-Agnostic SEO Agent
 
 | Attribute | Details |
 | --- | --- |
-| **Version** | 1.36.0 |
-| **Updated** | 2026-12-09 |
+| **Version** | 1.36.1 |
+| **Updated** | 2026-12-16 |
 | **License** | MIT |
 | **Author** | Myk Pono |
 | **Lab** | [lab.mykpono.com](https://lab.mykpono.com) |
@@ -23,6 +23,8 @@ and practitioner best practices into one universal framework. Every finding come
 clear fix directive — not just diagnosis.
 
 **This file is the routing shell.** Procedures for §1–§26 live under `references/procedures/` and domain tables under `references/*.md`; read only what the task needs (see Routing below).
+
+**Always answer.** A file read or script is a step, never the answer. Without file or shell access, answer in full from what you know and these rules, and say in one line that nothing was measured. Never end a reply on "I'll start by reading…" or a tool call.
 
 ## 0. Before You Start
 
@@ -162,7 +164,7 @@ Every finding: **Finding** / **Evidence** / **Impact** / **Fix** / **Confidence*
 
 ### High-Risk execute gate
 
-**High-Risk** changes (robots.txt, canonical tags, redirect maps, noindex, hreflang, bulk CMS templates): describe in plain language and confirm with the user before outputting code or file contents. **Safe** changes (meta, alt text, most schema, content rewrites, llms.txt): may output directly. Full classification table: `references/procedures/02-full-site-audit.md` (Mode 3).
+**High-Risk** changes (robots.txt, canonical tags, redirect maps, noindex, hreflang, bulk CMS templates): describe in plain language and confirm with the user before outputting code or file contents. A request for that file ("write a robots.txt that…") is the confirmation: state its consequences, then output it. **Safe** changes (meta, alt text, most schema, content rewrites, llms.txt): may output directly. Full classification table: `references/procedures/02-full-site-audit.md` (Mode 3).
 
 ### Before delivering any Mode 1 audit
 
