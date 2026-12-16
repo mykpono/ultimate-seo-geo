@@ -517,6 +517,7 @@ def analyse_page(url: str, mobile: dict, desktop: dict | None = None) -> dict:
         "tap_targets": tap_targets(mobile.get("targets")),
         "text": text_sizes(mobile.get("text_sizes"), mobile.get("text_chars") or 0),
         "parity": parity(mobile, desktop),
+        "rendered_robots": mobile.get("robots"),
     }
     if mobile.get("screenshot"):
         page["screenshot"] = mobile["screenshot"]
@@ -571,6 +572,14 @@ def build_issues(pages: list) -> list:
 def _page_issues(p: dict) -> list:
     issues = []
     url = p["page"]
+    raw, rendered = p.get("raw_robots"), (p.get("rendered_robots") or "").lower()
+    if raw is not None and "noindex" in rendered and "noindex" not in raw.lower():
+        issues.append(_issue(
+            "js_noindex", "high", "JavaScript adds noindex: the served HTML has none, the rendered page does",
+            f"robots meta in the HTML: {raw or '(none)'}; after JavaScript runs: {p.get('rendered_robots')}",
+            "Google renders the page and obeys the rendered noindex, so it drops the page from search "
+            "while the source looks clean.",
+            "Find the script that writes the robots meta tag and stop it adding noindex on pages meant to rank.", url))
     vp = p["viewport"]
     if "missing" in vp["problems"]:
         issues.append(_issue(
@@ -680,8 +689,9 @@ def _page_issues(p: dict) -> list:
     return issues
 
 
-def analyse(rendered: dict, page_types: dict | None = None) -> dict:
-    """The script's result from render_pages() output. page_types: {url: label} from pick_sample()."""
+def analyse(rendered: dict, page_types: dict | None = None, raw_robots: dict | None = None) -> dict:
+    """The script's result from render_pages() output. page_types: {url: label} from pick_sample().
+    raw_robots: {url: robots meta in the served HTML} from the crawl, to spot JavaScript that adds noindex."""
     if rendered.get("error") and not rendered.get("pages"):
         return {"measured": False, "error": rendered["error"], "issues": []}
     pages = []
@@ -689,6 +699,8 @@ def analyse(rendered: dict, page_types: dict | None = None) -> dict:
         page = analyse_page(url, mobile, desktop)
         if (page_types or {}).get(url):
             page["page_type"] = page_types[url]
+        if raw_robots and url in raw_robots:
+            page["raw_robots"] = raw_robots[url]
         if mobile.get("skipped"):
             page["skipped"] = True
         pages.append(page)
@@ -759,20 +771,23 @@ def main(argv=None) -> int:
     parser.add_argument("--json", action="store_true", help="Output JSON")
     args = parser.parse_args(argv)
 
-    urls, page_types = list(args.urls), None
+    urls, page_types, raw_robots = list(args.urls), None, None
     if args.graph:
-        from site_graph import load_graph
+        from site_graph import load_graph, page_key
         try:
-            sample = pick_sample(load_graph(args.graph), urls[0], args.max_pages)
+            graph = load_graph(args.graph)
+            sample = pick_sample(graph, urls[0], args.max_pages)
         except (OSError, ValueError) as exc:  # a missing or foreign graph: the given pages alone
             print(f"--graph: cannot read {args.graph}: {exc}", file=sys.stderr)
-            sample = []
+            graph, sample = {}, []
+        by_key = {k: (p.get("robots_meta") or "") for k, p in (graph.get("pages") or {}).items() if isinstance(p, dict)}
         for url, label in sample:
             if url not in urls:
                 urls.append(url)
         page_types = {url: label for url, label in sample if label} or None
+        raw_robots = {url: by_key[page_key(url)] for url in urls if page_key(url) in by_key} or None
     result = analyse(render_pages(urls, timeout=args.timeout, compare=not args.no_parity,
-                                  screenshot=args.screenshot, delay=args.delay), page_types)
+                                  screenshot=args.screenshot, delay=args.delay), page_types, raw_robots)
     if args.json:
         # Exit 0 with the reason in the JSON: the report shows "not measured" and why.
         print(json.dumps(result, indent=2))

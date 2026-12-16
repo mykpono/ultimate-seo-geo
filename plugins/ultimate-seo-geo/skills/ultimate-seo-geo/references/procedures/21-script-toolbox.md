@@ -176,6 +176,9 @@ For the complete script-to-section mapping (every script with its purpose and au
 # Validate schema after generating it
 python scripts/validate_schema.py page.html --json
 
+# Headings, alt text and JSON-LD vs the page on up to 3 pages per page type (needs a site_graph.py crawl)
+python scripts/page_sample.py https://example.com --graph graph.json --json
+
 # Check Wikidata/Wikipedia links in schema; propose about/mentions entities (review every match)
 python scripts/page_entities.py https://example.com/page --json
 python scripts/page_entities.py https://example.com/page --check-only --json   # links only, no proposals
