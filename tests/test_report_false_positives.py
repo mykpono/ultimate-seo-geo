@@ -291,6 +291,7 @@ def test_a_page_with_no_links_is_an_open_question_not_a_defect(monkeypatch):
         status_code, text, url = 200, "<div id=root></div>", "https://ex.com/"
 
     monkeypatch.setattr(broken_links.requests, "get", lambda *a, **k: Page())
+    monkeypatch.setattr(broken_links, "probe_missing_page", lambda *a, **k: None)
     [issue] = broken_links.check_broken_links("https://ex.com/")["issues"]
     assert issue["kind"] == "data_gap" and issue["severity"] == "info" and "--render" in issue["fix"]
     assert gr.finding_code("broken_links", issue, issue["finding"])[0] == "broken_links.no-links-found-on-page"

@@ -140,7 +140,8 @@ def check_social_meta(url: str, timeout: int = 15) -> dict:
 
         elif rules["required"]:
             result["og_missing"].append(tag)
-            result["issues"].append(f"🔴 Missing required: {tag}")
+            # Link previews in social apps, not search ranking: a warning, never critical.
+            result["issues"].append(f"⚠️ Missing Open Graph tag: {tag} (link previews in social apps)")
 
     # Validate Twitter tags
     for tag, rules in TWITTER_REQUIREMENTS.items():
@@ -230,7 +231,7 @@ def main():
             print(f"  ✅ {tag}: {display}")
         else:
             req = "required" if OG_REQUIREMENTS[tag]["required"] else "optional"
-            icon = "🔴" if req == "required" else "ℹ️"
+            icon = "⚠️" if req == "required" else "ℹ️"
             print(f"  {icon} {tag}: missing ({req})")
 
     # Twitter Summary

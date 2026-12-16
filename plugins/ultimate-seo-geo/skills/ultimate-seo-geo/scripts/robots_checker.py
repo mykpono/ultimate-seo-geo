@@ -9,6 +9,7 @@ Usage:
 
 import argparse
 import json
+import re
 import sys
 from urllib.parse import urljoin, urlparse
 
@@ -81,6 +82,76 @@ STANDARD_CRAWLERS = [
 ]
 
 
+_ASSET_RE = re.compile(
+    r"""<(?:link[^>]+rel=["']?stylesheet["']?[^>]*href|script[^>]+src)=["']([^"'>\s]+)""", re.I)
+_ASSET_RE_REV = re.compile(
+    r"""<link[^>]+href=["']([^"'>\s]+)["'][^>]*rel=["']?stylesheet""", re.I)
+
+
+def _rule_matches(rule: str, path: str) -> bool:
+    """robots.txt path match (RFC 9309): prefix match, * wildcard, $ end anchor."""
+    if not rule:
+        return False
+    anchored = rule.endswith("$")
+    body = re.escape(rule[:-1] if anchored else rule).replace(r"\*", ".*")
+    return re.match(body + ("$" if anchored else ""), path) is not None
+
+
+def is_blocked(rules: dict, path: str) -> bool:
+    """Longest matching rule wins; on a tie Allow wins (RFC 9309 sec 2.2.2)."""
+    best_len, blocked = -1, False
+    for kind in ("disallow", "allow"):
+        for rule in rules.get(kind, []):
+            if _rule_matches(rule, path) and (len(rule) > best_len or (len(rule) == best_len and kind == "allow")):
+                best_len, blocked = len(rule), kind == "disallow"
+    return blocked
+
+
+def googlebot_rules(user_agents: dict) -> dict:
+    """The group Googlebot obeys: its own, else the * group."""
+    lower = {name.lower(): rules for name, rules in user_agents.items()}
+    return lower.get("googlebot") or lower.get("*") or {"allow": [], "disallow": []}
+
+
+def blocked_render_assets(page_url: str, html: str, user_agents: dict) -> list:
+    """Same-host CSS and JavaScript files on the page that robots.txt blocks for Googlebot."""
+    host = urlparse(page_url).netloc.lower()
+    rules = googlebot_rules(user_agents)
+    out = []
+    for src in _ASSET_RE.findall(html) + _ASSET_RE_REV.findall(html):
+        full = urljoin(page_url, src)
+        parsed = urlparse(full)
+        if parsed.netloc.lower() != host:
+            continue
+        path = parsed.path + (f"?{parsed.query}" if parsed.query else "")
+        if is_blocked(rules, path or "/") and full not in out:
+            out.append(full)
+    return out
+
+
+def check_render_assets(url: str, result: dict, timeout: int = 15) -> None:
+    """Add an issue when robots.txt stops Googlebot fetching the homepage's CSS or JS."""
+    try:
+        resp = requests.get(url, timeout=timeout, headers={
+            "User-Agent": "Mozilla/5.0 (compatible; UltimateSEO/1.8)"})
+    except requests.exceptions.RequestException:
+        return
+    if resp.status_code != 200:
+        return
+    blocked = blocked_render_assets(resp.url, resp.text, result["user_agents"])
+    result["blocked_render_assets"] = blocked
+    if blocked:
+        result["issues"].append({
+            "severity": "high",
+            "code": "robots.blocked_render_assets",
+            "finding": f"robots.txt blocks Googlebot from {len(blocked)} CSS/JavaScript file(s) the homepage "
+                       "needs, so Google cannot render the page as users see it.",
+            "evidence": ", ".join(blocked[:5]),
+            "fix": "Remove the Disallow rule that covers these files, or add an Allow rule for them.",
+            "confidence": "Confirmed",
+        })
+
+
 def fetch_robots_txt(url: str, timeout: int = 15) -> dict:
     """Fetch and parse robots.txt from a domain."""
     parsed = urlparse(url)
@@ -128,6 +199,7 @@ def fetch_robots_txt(url: str, timeout: int = 15) -> dict:
 
         result["raw"] = resp.text
         _parse_robots(resp.text, result)
+        check_render_assets(url, result, timeout)
 
     except requests.exceptions.RequestException as e:
         result["error"] = str(e)
