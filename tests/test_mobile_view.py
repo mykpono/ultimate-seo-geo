@@ -356,3 +356,19 @@ def test_report_passes_the_crawl_and_lists_every_page():
     assert "Each page checked" in html and "Yes, by 60px" in html and "Pages checked" in html
     assert gr.calculate_overall_score(data)["overall"] == gr.calculate_overall_score(
         dict(data, sections={}))["overall"]
+
+
+# --- JavaScript that adds noindex ------------------------------------------------------
+
+def test_noindex_added_by_javascript_is_flagged():
+    rendered = {"pages": [(URL, _raw(robots="noindex"), None)], "error": None}
+    result = mv.analyse(rendered, None, {URL: ""})
+    [issue] = [i for i in result["issues"] if i["code"] == "mobile_view.js_noindex"]
+    assert issue["severity"] == "high" and "after JavaScript runs: noindex" in issue["evidence"]
+
+
+def test_noindex_already_in_the_html_or_unknown_html_is_not_js_noindex():
+    served = mv.analyse({"pages": [(URL, _raw(robots="noindex"), None)], "error": None}, None, {URL: "noindex, follow"})
+    unknown = mv.analyse({"pages": [(URL, _raw(robots="noindex"), None)], "error": None})
+    for result in (served, unknown):
+        assert "mobile_view.js_noindex" not in [i["code"] for i in result["issues"]]

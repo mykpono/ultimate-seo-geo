@@ -338,6 +338,29 @@ def check_link(link: dict, timeout: int = 10, detect_soft_404: bool = True) -> d
     return result
 
 
+def probe_missing_page(url: str, timeout: int = 10) -> dict | None:
+    """Request a URL that cannot exist on the site. A 200 answer means unknown URLs
+    are soft 404s: error pages that can be indexed. Returns an issue, or None."""
+    import uuid
+    parsed = urlparse(url)
+    probe = f"{parsed.scheme}://{parsed.netloc}/seo-audit-missing-{uuid.uuid4().hex[:10]}/"
+    try:
+        resp = requests.get(probe, timeout=timeout, headers=HEADERS, allow_redirects=True, verify=False)
+    except requests.exceptions.RequestException:
+        return None
+    if resp.status_code != 200:
+        return None
+    landed = f" (it redirects to {resp.url})" if getattr(resp, "history", None) else ""
+    return {
+        "code": "soft-404-unknown-urls",
+        "severity": "high",
+        "finding": "Unknown URLs return HTTP 200 instead of 404 (soft 404s): error pages can be indexed and waste crawl budget",
+        "evidence": f"GET {probe} → {resp.status_code}{landed}",
+        "fix": "Return a 404 (or 410) status for URLs that do not exist; keep the friendly error page as the body.",
+        "confidence": "Confirmed",
+    }
+
+
 def check_broken_links(url: str, internal_only: bool = False,
                        max_workers: int = 10, timeout: int = 10, images: bool = True) -> dict:
     """
@@ -377,6 +400,10 @@ def check_broken_links(url: str, internal_only: bool = False,
     except requests.exceptions.RequestException as e:
         result["error"] = f"Failed to fetch page: {e}"
         return result
+
+    probe = probe_missing_page(url, timeout)
+    if probe:
+        result["issues"].append(probe)
 
     links = extract_links(html, url)
     if internal_only:
@@ -606,6 +633,9 @@ def crawl_broken_links(start_url: str, max_depth: int = 2, max_pages: int = 50,
         result["issues"].append(_chain_issue(all_chains, f"{len(all_chains)} redirect chain(s) with >1 hop"))
     if all_timeouts:
         result["issues"].append(_timeout_issue(all_timeouts, f"{len(all_timeouts)} link(s) timed out"))
+    probe = probe_missing_page(start_url, timeout)
+    if probe:
+        result["issues"].append(probe)
 
     return result
 

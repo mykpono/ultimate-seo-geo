@@ -349,6 +349,35 @@ def _is_breadcrumb(tag) -> bool:
     )
 
 
+_TRAIL_SEP_RE = re.compile(r"\s*[›»→>]\s*")
+_TRAIL_TAGS = ("p", "div", "span", "ol", "ul", "li", "nav")
+_HOME_WORDS = ("home", "start", "homepage")
+
+
+def text_breadcrumb(soup, schema_names: list[str]) -> list[str]:
+    """A breadcrumb written as plain text, e.g. ``<p><a href="/">Home</a> › Shoes</p>``.
+
+    No class, aria-label or itemtype marks it, so the region test misses it. It
+    counts when a short element starts with a link and splits on ›, », → or >
+    into two or more parts, and either the page has BreadcrumbList JSON-LD or
+    the trail starts at Home. Returns the parts, shortest such element first.
+    """
+    best = None
+    for tag in soup.find_all(_TRAIL_TAGS):
+        text = tag.get_text(" ", strip=True)
+        if not text or len(text) > 200 or not _TRAIL_SEP_RE.search(text):
+            continue
+        first_link = tag.find("a")
+        parts = [x.strip() for x in _TRAIL_SEP_RE.split(text) if x.strip()]
+        if first_link is None or len(parts) < 2 or parts[0] != first_link.get_text(" ", strip=True):
+            continue
+        if not schema_names and parts[0].lower() not in _HOME_WORDS:
+            continue
+        if best is None or len(text) < best[0]:
+            best = (len(text), parts)
+    return best[1] if best else []
+
+
 CONTAINERS = ("header", "footer", "main", "aside", "other")
 
 
@@ -663,6 +692,17 @@ def _main_text(soup) -> str:
     return root.get_text(separator=" ", strip=True)
 
 
+def link_header_canonical(link_header: str | None, base_url: str) -> str | None:
+    """The rel="canonical" target of an HTTP Link header, absolute; None when absent."""
+    if not link_header:
+        return None
+    for part in link_header.split(","):
+        m = re.match(r'\s*<([^>]+)>\s*;(.*)$', part)
+        if m and re.search(r'rel\s*=\s*"?[^";]*\bcanonical\b', m.group(2), re.I):
+            return urljoin(base_url, m.group(1).strip())
+    return None
+
+
 def extract_page(html: str, url: str, site_host: str, base_url: str | None = None) -> dict:
     """Structural facts about one fetched page, links annotated by region.
 
@@ -717,6 +757,8 @@ def extract_page(html: str, url: str, site_host: str, base_url: str | None = Non
     jsonld_types = _jsonld_types(soup)
     crumbs_schema = breadcrumb_jsonld(soup)
     crumbs_visible = [l["anchor"] for l in out_links if l["region"] == "breadcrumb" and l["anchor"]]
+    if not crumbs_visible:
+        crumbs_visible = text_breadcrumb(soup, crumbs_schema)
     text = _main_text(soup)
     words = re.findall(r"\b\w+\b", text)
     return {
@@ -808,6 +850,7 @@ def crawl(site_url: str, max_pages: int = 100, max_depth: int = 3, timeout: int 
             page["content_type"] = res["headers"].get("content-type")
             page["last_modified_header"] = res["headers"].get("last-modified")
             page["x_robots_tag"] = res["headers"].get("x-robots-tag")
+            page["http_canonical"] = link_header_canonical(res["headers"].get("link"), res["final_url"])
             pages[key] = page
             for link in page["out_links"]:
                 if not link["internal"] or not is_page_url(link["href"]):

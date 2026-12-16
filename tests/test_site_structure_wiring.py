@@ -25,10 +25,11 @@ def test_structure_checks_are_labelled_grouped_and_unweighted():
         assert key in gr.CHECK_LABELS and key in gr.CHECK_GROUP, key
         assert key not in gr.CHECK_WEIGHTS, f"{key} must stay display-only"
     # The other display-only checks: Search Console, and the 1.27.0 checks (snippet
-    # controls, agent readability, Lighthouse accessibility / best practices, technologies).
+    # controls, agent readability, Lighthouse accessibility / best practices, technologies),
+    # and 1.34.1 sampled pages.
     assert set(gr.DISPLAY_ONLY_CHECKS) == set(STRUCTURE) | {
         "search_performance", "ai_snippets", "agent_readability", "accessibility", "best_practices", "technologies",
-        "main_content", "mobile_view"}
+        "main_content", "mobile_view", "page_sample"}
 
 
 def test_collect_data_builds_the_graph_once_and_passes_it_to_the_checkers():
