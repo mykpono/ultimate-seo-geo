@@ -26,6 +26,9 @@ import subprocess
 import sys
 from pathlib import Path
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from render_report import site_slug  # noqa: E402
+
 SCRIPTS = Path(__file__).resolve().parent
 EXIT_BAD_INPUT = 2
 EXIT_INCONCLUSIVE = 3
@@ -63,7 +66,7 @@ def build_args(env: dict) -> tuple[list[str], dict]:
     if _flag(env, "SEO_REPORT"):
         if quick:
             raise InputError("report: true cannot be combined with quick: true (a quick check is not a Health Score)")
-        paths["report"] = out_dir / "report.html"
+        paths["report"] = out_dir / f"{site_slug(url)}-report.html"
         args += ["--format", "html", "--output", str(paths["report"])]
     else:
         args += ["--format", "none"]

@@ -117,7 +117,7 @@ def test_quick_alone_prints_the_digest_and_writes_no_report_file(monkeypatch, tm
     assert out.out.startswith("# Audit digest: https://ex.com/")
     assert "NOT a Health Score" in out.out
     assert "not a Health Score" in out.err
-    assert not list(tmp_path.glob("seo-report-*"))
+    assert not list(tmp_path.glob("*seo-report*"))
 
 
 def test_quick_with_json_writes_a_quick_summary(monkeypatch, tmp_path):
@@ -139,4 +139,4 @@ def test_without_quick_the_default_format_is_still_html(monkeypatch, tmp_path):
     full["sections"] = {k: v for k, v in full["sections"].items() if not v.get("skipped")}
     with patch.object(gr, "generate_html", return_value="<html></html>"):
         run_main([], monkeypatch, tmp_path, full)
-    assert (tmp_path / "seo-report-ex_com.html").exists()
+    assert (tmp_path / "ex-com-seo-report.html").exists()

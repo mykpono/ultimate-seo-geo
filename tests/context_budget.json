@@ -15,12 +15,12 @@
     "Strategy / roadmap": 19000,
     "Links / authority": 43000,
     "Local and maps": 34000,
-    "E-commerce": 30000,
+    "E-commerce": 31000,
     "Images · international · programmatic": 62000,
     "Migration": 30000,
     "Traffic drop, analytics, GSC / GA4": 49000,
     "Drift / change tracking": 23000,
-    "Client report (`report.html`)": 33000,
+    "Client report (`<site>-report.html`)": 33000,
     "Running one script by hand": 44000
   }
 }

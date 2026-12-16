@@ -262,7 +262,7 @@ def section(html, sid):
 
 
 def test_one_self_contained_file(html):
-    assert set(render_report.render_all(_source())) == {"report.html"}
+    assert set(render_report.render_all(_source())) == {"example-com-report.html"}
     assert html.startswith("<!doctype html>")
     assert "--paper:" in html and "@media print" in html                     # CSS inlined, print styles present
     assert "<script src=" not in html                                         # no CDN scripts
@@ -437,7 +437,15 @@ def test_render_cli_refuses_a_bad_source_unless_forced(tmp_path):
     assert not (tmp_path / "out").exists()
     run = subprocess.run([sys.executable, script, str(path), "--out", str(tmp_path / "out"), "--force", "--json"], capture_output=True, text=True)
     assert run.returncode == 0
-    assert [os.path.basename(p) for p in json.loads(run.stdout)["written"]] == ["report.html"]
+    assert [os.path.basename(p) for p in json.loads(run.stdout)["written"]] == ["example-com-report.html"]
+
+
+def test_report_files_start_with_the_site_name():
+    assert render_report.site_slug("https://www.Falkster.ai/answers") == "falkster-ai"
+    assert render_report.site_slug("https://shop.example.co.uk:8443/") == "shop-example-co-uk"
+    assert render_report.site_slug("example.com") == "example-com"
+    assert render_report.report_filename({"meta": {"site": "https://falkster.ai"}}) == "falkster-ai-report.html"
+    assert render_report.report_filename({"meta": {}}) == "report.html"
 
 
 def test_sample_source_is_clean_and_catalogue_shows_every_component():

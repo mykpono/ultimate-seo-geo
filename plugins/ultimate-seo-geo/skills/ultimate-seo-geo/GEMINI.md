@@ -13,7 +13,7 @@ All instructions for this skill are in AGENTS.md (compact), SKILL.md (routing sh
 
 ```bash
 # Full-site audit report (HTML default; add --format xlsx|pdf|all as needed)
-python scripts/generate_report.py https://example.com --output report.html
+python scripts/generate_report.py https://example.com   # writes example-com-seo-report.html
 
 # Install dependencies first
 pip install -r requirements.txt

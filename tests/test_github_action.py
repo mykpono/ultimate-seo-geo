@@ -52,7 +52,7 @@ def test_gates_and_options_are_passed_through():
     assert args[args.index("--fail-under") + 1] == "70"
     assert args[args.index("--fail-on") + 1] == "critical"
     assert args[args.index("--format") + 1] == "html"
-    assert args[args.index("--output") + 1] == os.path.join("out", "report.html")
+    assert args[args.index("--output") + 1] == os.path.join("out", "ex-com-report.html")
     assert args[args.index("--digest-max-findings") + 1] == "5"
     assert "--github-annotations" not in args
     assert paths["inconclusive"] == "fail"
