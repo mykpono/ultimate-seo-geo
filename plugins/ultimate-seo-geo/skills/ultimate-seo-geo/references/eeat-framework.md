@@ -1,7 +1,7 @@
 <!-- Updated: 2026-11-30 | Review: 2027-05-30 -->
 
 # E-E-A-T Evaluation Framework
-## Updated per Google's helpful-content and generative AI guidance (checked 2026-11-30) and the September 2025 Quality Rater Guidelines
+## Updated per Google's helpful-content and generative AI guidance (checked 2026-11-30) and the Quality Rater Guidelines (Sept 2025; Dec 10, 2026)
 
 ---
 
@@ -176,14 +176,16 @@ Most important factor — overall reliability, transparency, and honesty.
 
 ---
 
+## December 10, 2026 QRG (minor)
+Google: no change to rating guidance. Reported additions: "Mildly Misleading Main Content" (5.2.3),
+multi-part queries, Highly Meets+. Old content is not low quality by itself; a fake "updated" date is.
+
 ## September 2025 QRG Updates
 
 ### AI Content Assessment (NEW in Sept 2025)
 Google raters now formally evaluate whether content appears AI-generated:
 - AI content is **acceptable** if it demonstrates genuine E-E-A-T
 - Low-quality AI content (generic, no unique value) is penalized
-- The presence of AI-generated content is NOT inherently penalizing
-- What matters: does the content provide unique value regardless of creation method?
 
 ### Markers of Low-Quality AI Content (Penalized)
 - Generic phrasing without specificity
