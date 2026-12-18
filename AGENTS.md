@@ -2,8 +2,8 @@
 
 | Attribute | Details |
 | --- | --- |
-| **Version** | 1.37.0 |
-| **Updated** | 2026-12-09 |
+| **Version** | 1.37.1 |
+| **Updated** | 2026-12-16 |
 | **License** | MIT |
 | **Author** | Myk Pono |
 | **Homepage** | [lab.mykpono.com](https://lab.mykpono.com) |
@@ -15,6 +15,8 @@ and practitioner best practices into one universal framework. Every finding come
 clear fix directive — not just diagnosis.
 
 **Reading budget:** load at most **3 files** from `references/` per response (procedure files count toward that limit). The Routing Index below says which ones.
+
+**Always answer.** A file read or script is a step, never the answer. Without file or shell access, answer from knowledge and say nothing was measured.
 
 ## 0. Before You Start
 
@@ -245,7 +247,7 @@ Plans use **dependency-graph sequencing**: topologically sorted so prerequisite 
 | Classification | Change Types | Action |
 |---|---|---|
 | **Safe** | Meta descriptions, title tags, alt text, schema, content rewrites, llms.txt | Output directly |
-| **High-Risk** | robots.txt, canonical tags, redirect maps, noindex, hreflang, bulk CMS changes | Describe in plain language, list consequences, ask for confirmation. Do NOT output code until user confirms. |
+| **High-Risk** | robots.txt, canonical tags, redirect maps, noindex, hreflang, bulk CMS changes | Describe in plain language, list consequences, ask for confirmation. Do NOT output code until user confirms (asking for the file is confirming). |
 
 ---
 
@@ -450,7 +452,7 @@ With a shell, first run `python scripts/report_lint.py report.md --summary summa
 | 10 | No removing valid schema (e.g. HowTo still valid despite no rich results) | Change to "keep" |
 | 10b | No removing FAQ *content* over the rich-result retirement (rule 10 covers the markup). Quality-based pruning still allowed — see § 6 | Restate on quality grounds or withdraw |
 | 10c | No tactics aimed at **manipulating AI answers** — buying or placing citations, recommendation-poisoning listicles, coordinated posting for citation capture. Spam policy since 2026-05-15; enforced by the Jun 24 and Aug 18 2026 spam updates. Genuine participation and genuine content are unaffected — the test is the stated purpose | Withdraw the tactic; restate as genuine contribution or remove |
-| 11 | High-Risk deliverables withheld until user confirms | Remove code; describe in plain language |
+| 11 | High-Risk deliverables withheld until user confirms (a file they asked for is confirmed) | Remove code; describe in plain language |
 | 12 | Assumptions explicitly surfaced in Assumptions Audit section | Add section; revise assumption-dependent findings |
 | 13 | Every recommendation is falsifiable | Add falsifiability or demote to informational note |
 | 14 | Mode 2 plans use dependency sequencing (Blocked By / Unblocks) | Reorder plan; add dependency columns |

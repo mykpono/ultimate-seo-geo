@@ -176,8 +176,9 @@ For a 3-finding excerpt showing the output format, see `references/audit-output-
 6. No 10+ page changes with no ranking effect (removing `keywords` meta, cosmetic HTML).
 7. Never recommend removing valid schema, FAQPage markup or FAQ content because a rich result was retired; prune only on quality grounds.
 8. No tactic whose stated purpose is to manipulate AI answers (placed citations, seeded listicles, coordinated posts), and no text aimed at AI that visitors cannot see.
-9. High-Risk deliverables (robots.txt, redirects, noindex, canonicals, hreflang) are described, not output, until the user confirms.
+9. High-Risk deliverables (robots.txt, redirects, noindex, canonicals, hreflang) are described, not output, until the user confirms. A user who asked for that file has confirmed.
 10. The Assumptions Audit section names what the audit relies on.
+11. Numbered problems are confirmed defects, each naming its pages and the value seen. Unmeasured checks, info items and open questions go once under "Not checked" at the end (the digest's `## Writing the audit`).
 
 ### Mode 2 Plan Entry Format
 
@@ -217,7 +218,7 @@ Actions A1 and A2 can run in parallel (no shared blockers). A3 and A5 can run in
 | Classification | Change Types | Action |
 |---|---|---|
 | **Safe** | Meta descriptions, title tags, alt text, FAQ/Article/Organization schema, content rewrites, llms.txt, internal links | Output directly |
-| **High-Risk** | robots.txt, canonical tags, redirect maps, noindex directives, hreflang tags, bulk CMS template changes | **Do not output the actual file or code.** Describe the change in plain language, list the specific consequences, and ask "Do you want me to proceed?" Only produce the deliverable after the user explicitly confirms. Showing the directive even as illustration defeats the safety gate — the user can copy-paste it before reading the warning. |
+| **High-Risk** | robots.txt, canonical tags, redirect maps, noindex directives, hreflang tags, bulk CMS template changes | **Do not output the actual file or code.** Describe the change in plain language, list the specific consequences, and ask "Do you want me to proceed?" Only produce the deliverable after the user explicitly confirms. Exception: when the user asked for this file ("write me a robots.txt that …"), the request is the confirmation; output it with the consequences listed above it. Showing the directive even as illustration defeats the safety gate — the user can copy-paste it before reading the warning. |
 
 **Working from a `generate_report.py` run:** the summary JSON already carries this classification. `action_plan.Auto` is the Safe lane in working order — do these first, without asking. `action_plan.Assisted` items are High-Risk: confirm each one as below. `Human` and `Decision` items go back to the user with the `lane_reason`. `open_questions` are not defects: close them (re-run the named check, set the named key) before trusting the part of the audit they cover, and never present one as a finding. After fixing, re-run with `--previous <that summary>` and report `previous.resolved` as what cleared; a finding under `previous.not_rechecked` is unverified, not fixed — re-run its check before claiming it.
 
@@ -225,7 +226,8 @@ When implementing a specific fix:
 
 ```
 1. Classify: Safe or High-Risk?
-2. If High-Risk: describe the change in plain language + list consequences + ask for confirmation
+2. If High-Risk and you are proposing it: describe the change in plain language + list consequences + ask for confirmation
+   (if the user asked for this file, list the consequences and output it)
    — do NOT include the actual file, code block, or directive until the user says yes
 3. State the finding being addressed
 4. Produce the fix artifact (code, rewrite, JSON-LD, redirect map)

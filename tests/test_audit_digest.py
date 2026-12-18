@@ -152,3 +152,13 @@ def test_cli_refuses_two_writers_on_stdout(monkeypatch, tmp_path, other):
     with pytest.raises(SystemExit) as exit_info:
         run_main(["--format", "none", "--digest", "-", *other], monkeypatch, tmp_path)
     assert exit_info.value.code == 2
+
+
+def test_digest_ends_with_writing_rules_and_flags_a_short_list():
+    """Live-site A/B runs (2026-12-13): with 2 non-info findings the skill padded its
+    list with info items and an unmeasured PageSpeed check, and lost on actionability."""
+    few = gr.build_digest(synthetic([finding("F01", "medium"), finding("F02", "info")]))
+    assert "## Writing the audit" in few and '"Not checked"' in few
+    assert "The scripts found 1 non-info problem(s)" in few
+    many = gr.build_digest(synthetic([finding(f"F0{i}", "low") for i in range(1, 6)]))
+    assert "## Writing the audit" in many and "non-info problem(s)" not in many
