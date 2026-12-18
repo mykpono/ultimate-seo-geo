@@ -182,6 +182,7 @@ _W3C_DATE_RE = re.compile(r"^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2})(?::(\d{2
 
 SINGLE_FILE_WARN = 10_000          # one file this big should be split by section
 FILE_LIMIT = 50_000                # sitemaps.org hard limit per file
+LASTMOD_PARTIAL_SHARE = 0.20       # share of URLs with no lastmod, when others have one, worth a finding
 LASTMOD_IDENTICAL_SHARE = 0.90     # share of URLs sharing one lastmod value that reads as generated, not tracked
 LASTMOD_MIN_URLS = 20
 LASTMOD_SAMPLE = 20
@@ -326,6 +327,15 @@ def analyze_lastmod(entries: list[dict], sample: int = LASTMOD_SAMPLE, check_pag
     if total and not with_lm:
         issues.append({"severity": "info", "finding": f"None of the {total} sitemap URLs carries <lastmod>.",
                        "fix": "Add <lastmod> with the real last-significant-change date; Google uses it for crawl scheduling only when it is consistently accurate."})
+    missing = [e["url"] for e in entries if not e.get("lastmod")]
+    if with_lm and len(missing) >= max(2, LASTMOD_PARTIAL_SHARE * total):
+        home = [u for u in missing if urlparse(u).path in ("", "/")]
+        examples = (home + [u for u in missing if u not in home])[:3]
+        issues.append({"severity": "warning",
+                       "finding": f"{len(missing)} of {total} sitemap URLs have no <lastmod> (e.g. {', '.join(examples)}).",
+                       "fix": "Give every URL a <lastmod> taken from its real last content change, not the build time; "
+                              "crawlers get no change signal for the URLs without one.",
+                       "urls": missing[:20]})
     if invalid:
         issues.append({"severity": "warning", "finding": f"{len(invalid)} <lastmod> value(s) are not W3C datetimes (e.g. {', '.join(invalid[:2])}).",
                        "fix": "Use YYYY-MM-DD or full ISO 8601 with a timezone."})
@@ -373,6 +383,38 @@ def analyze_lastmod(entries: list[dict], sample: int = LASTMOD_SAMPLE, check_pag
             issues.append({"severity": "info", "finding": f"{len(pc['ahead'])} of {pc['compared']} compared page(s) have a <lastmod> more than 30 days after the date the page itself declares.",
                            "fix": "lastmod ahead of the page's own modified date reads as manufactured freshness; align the two."})
     return result, issues
+
+
+# A slug the CMS numbered because the original slug was taken: "post-2", "post-copy".
+_NUMBERED_SLUG_RE = re.compile(r"^(?P<base>.+?)-(?:[2-9]|copy(?:-[0-9])?)$", re.I)
+
+
+def numbered_duplicates(entries: list[dict]) -> list[dict]:
+    """Sitemap URLs whose slug is another listed URL's slug plus -2..-9 or -copy.
+
+    A CMS adds the suffix when a post is duplicated or re-published under a taken
+    slug, so both copies usually go live. A live A/B run (2026-12-16) found one this
+    way by reading the sitemap; the crawl had reached only one of the pair.
+    """
+    listed = {e["url"].rstrip("/") for e in entries if e.get("url")}
+    pairs = []
+    for url in sorted(listed):
+        parsed = urlparse(url)
+        head, _, slug = parsed.path.rstrip("/").rpartition("/")
+        m = _NUMBERED_SLUG_RE.match(slug)
+        if not m:
+            continue
+        original = parsed._replace(path=f"{head}/{m.group('base')}").geturl()
+        if original in listed:
+            pairs.append((original, url))
+    if not pairs:
+        return []
+    shown = "; ".join(f"{a}/ and {b}/" for a, b in pairs[:3])
+    return [{"severity": "warning",
+             "finding": f"{len(pairs)} sitemap URL(s) look like numbered copies of another listed URL ({shown}).",
+             "fix": "Open each pair. If they are the same page, keep one and 301 the copy to it; if they "
+                    "differ, give the copy its own slug and title.",
+             "urls": [u for pair in pairs[:10] for u in pair]}]
 
 
 def analyze_structure(files: list[dict], entries: list[dict], site_host: str, is_index: bool, truncated: bool = False) -> tuple[dict, list[dict]]:
@@ -954,6 +996,7 @@ def check_sitemaps(
         if structure:
             out["structure"], extra = analyze_structure(collected["files"], entries, parsed.netloc, collected["is_index"], collected["truncated"])
             out["issues"].extend(extra)
+            out["issues"].extend(numbered_duplicates(entries))
         if reconcile_graph:
             import site_graph  # local import: the default path must not need bs4
             graph = site_graph.load_graph(reconcile_graph)

@@ -1205,7 +1205,7 @@ def collect_data(
         ("ai_bot_access", "ai_bot_access.py", [url]),
         ("security", "security_headers.py", [url]),
         ("social", "social_meta.py", [url]),
-        ("redirects", "redirect_checker.py", [url]),
+        ("redirects", "redirect_checker.py", [url, "--host-variants"]),
         ("llms_txt", "llms_txt_checker.py", [url]),
         ("broken_links", "broken_links.py", broken_args),
         ("internal_links", "internal_links.py", [url, "--depth", "1", "--max-pages", "15"] + (["--graph", graph_path] if graph_path else [])),
@@ -2279,6 +2279,20 @@ DIGEST_MAX_FINDINGS = 15
 _DIGEST_FIELD_CHARS = 240
 
 
+# How the digest tells the agent to turn findings into the delivered list. In live-site
+# A/B runs (2026-12-13) the skill's write-up lost to plain Claude's: it numbered
+# unmeasured checks and info items as problems and grouped problems under headings.
+DIGEST_WRITING_RULES = (
+    "Number only problems you confirmed on the site: a finding above, or one you saw on a page. "
+    "Info items, open questions, unmeasured checks and links you could not verify are not problems: "
+    "list them once, briefly, under \"Not checked\" at the end.",
+    "Name each problem: the pages (or the count and three examples) and the value you saw. "
+    "A heading such as \"Sitemap hygiene\" or \"Mobile issues\" is not a problem.",
+    "Order by effect on search and AI visibility, then by pages affected, not by script order.",
+)
+FEW_FINDINGS = 4
+
+
 def _digest_text(value, limit: int = _DIGEST_FIELD_CHARS) -> str:
     """One line of site-controlled text: newlines and pipes flattened, long text cut."""
     text = " ".join(str(value or "").split()).replace("|", "/")
@@ -2383,6 +2397,12 @@ def build_digest(summary: dict, max_findings: int = DIGEST_MAX_FINDINGS) -> str:
             if q.get("close"):
                 line += f" Close it: {_digest_text(q['close'])}"
             lines.append(line)
+
+    lines += ["", "## Writing the audit"] + [f"- {rule}" for rule in DIGEST_WRITING_RULES]
+    if len(ranked) < FEW_FINDINGS:
+        lines.append(f"- The scripts found {len(ranked)} non-info problem(s). Before writing, open the pages above "
+                     "and a spread of sitemap URLs and look for what the scripts skip; do not fill the list "
+                     "with info items or unmeasured checks.")
 
     previous = summary.get("previous")
     if previous:
