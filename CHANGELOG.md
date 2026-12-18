@@ -1,5 +1,31 @@
 # Changelog
 
+## [1.41.0] - 2026-12-18
+
+Google Search releases from November and December 2026, part 4: smaller checks and reference
+updates. Checked against Google's sitemap, preferred sources, explicit content, QAPage and common
+crawlers pages and its October 30, 2026 blog post.
+
+### Added
+- **`sitemap_checker.py --lastmod`** flags a `<lastmod>` that gives a time with no time-zone offset:
+  Google treats it as invalid. Every run flags curly quotes inside the sitemap's tags (the XML
+  declaration, `xmlns`), which break XML parsing.
+- **`ai_bot_access.py`** also requests the page as Googlebot (skip with `--no-googlebot`). A refusal
+  is reported as a lead for Search Console's URL Inspection, not as proof, because a firewall that
+  verifies Googlebot by IP should refuse this request. It does not count against the AI crawler score.
+
+### Changed
+- **`preferred_sources_checker.py`** follows Google's rename to Favorites (December 1, 2026): it
+  detects `google-favorites-btn` and its `data-label` (default, source, creator), reads both the
+  `/preferences/favorites` and `/preferences/source` deeplinks, recommends the current markup, and
+  notes the older attribute as still working.
+- `ai-search-geo.md`: the preferred sources section uses the Favorites markup and deeplink.
+- `eeat-framework.md`: the December 10, 2026 Quality Rater Guidelines (a minor update; Google says
+  rating guidance is unchanged).
+- `google-ai-controls.md`: how Google will read the shared `__usage_ai-training` token.
+- `schema-types.md`: QAPage `answerCount` (required) and `upvoteCount` (recommended); VideoObject
+  notes that Googlebot must be able to fetch video files on explicit-video sites.
+
 ## [1.40.0] - 2026-12-18
 
 Google Search releases from November and December 2026, part 3: newer Search Console and GA4

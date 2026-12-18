@@ -12,7 +12,7 @@ Each major automated check has a **script** you can run alone (usually with `--j
 | Guard on fixes that noindex, delete, redirect, consolidate or disallow pages: held for a decision when a page is in paid or live use or has search clicks | §2 | `generate_report.py` | `python scripts/generate_report.py URL --live-pages ga4-paid-landing-pages.csv --gsc-pages Pages.csv --json summary.json` (each finding's `guard`: blocked, check, clear or unchecked) |
 | Monthly re-run with the delta since last time | §21 | `generate_report.py` | `python scripts/generate_report.py URL --json summary.json --previous last-month.json` |
 | Robots.txt + AI crawlers | §4, §3 | `robots_checker.py` | `python scripts/robots_checker.py URL --json` |
-| AI crawler access through firewalls / CDNs (suspected blocks) | §3, §4 | `ai_bot_access.py` | `python scripts/ai_bot_access.py URL --json` |
+| AI crawler and Googlebot access through firewalls / CDNs (suspected blocks; confirm Googlebot with URL Inspection) | §3, §4 | `ai_bot_access.py` | `python scripts/ai_bot_access.py URL --json` |
 | AI crawler visits in server logs (verified against published IP ranges) | §3, §11 | `ai_bot_logs.py` | `python scripts/ai_bot_logs.py access.log --verify-ips --json` |
 | AI citation rates from repeated runs (95% intervals; no API calls) | §3, §8 | `citation_sampling.py` | `python scripts/citation_sampling.py runs.csv --domain example.com --json` |
 | The site's own pages disagree: every stated number for one claim (connectors, customers, countries…), SOC 2 / HIPAA "certified", Type I vs II, ISO certified vs aligned, prices off the pricing page | §3 | `claim_values.py` | `python scripts/claim_values.py https://example.com --json` (`--urls` for unlinked pages, `--facts brand.json` for false claims and prices; blog and customer stories skipped) |
@@ -26,7 +26,7 @@ Each major automated check has a **script** you can run alone (usually with `--j
 | Redirect chains | §4, §20 | `redirect_checker.py` | `python scripts/redirect_checker.py URL --json` |
 | llms.txt (non-Google engines; Google ignores it) | §3 | `llms_txt_checker.py` | `python scripts/llms_txt_checker.py URL --json` |
 | llms.txt links vs sitemap (stale / dead links; informational) | §3 | `llms_txt_checker.py` | `python scripts/llms_txt_checker.py URL --check-sitemap --json` |
-| Preferred sources opt-in (publishers) | §3 | `preferred_sources_checker.py` | `python scripts/preferred_sources_checker.py URL --json` |
+| Favorites (formerly preferred sources) opt-in (publishers) | §3 | `preferred_sources_checker.py` | `python scripts/preferred_sources_checker.py URL --json` |
 | GSC generative-AI clicks, impressions, CTR (Tier 1 API) | §10 | `gsc_query.py` | `python scripts/gsc_query.py sc-domain:example.com --generative-ai --top-pages 20 --json` (`--search-type discover` for Discover AI; page, country, device, date only) |
 | GSC generative-AI report from a CSV export (no sign-in) | §10 | `gsc_ai_import.py` | `python scripts/gsc_ai_import.py export.csv --json` |
 | Known Google updates and Search Console measurement events (dated) | §10 | `gsc_events.py` | `python scripts/gsc_events.py --near 2026-12-06 --json` (read before blaming a site for a step) |
@@ -49,7 +49,7 @@ Each major automated check has a **script** you can run alone (usually with `--j
 | Near-duplicate / thin + canonical | §6, §11 | `duplicate_content.py` | `python scripts/duplicate_content.py URL --json` |
 | Canonical validation + alternate detection | §4, §11 | `canonical_checker.py` | `python scripts/canonical_checker.py URL --json` (single) / `--crawl --json` (site-wide, detects alternate pages) |
 | Sitemap + URL health | §11 | `sitemap_checker.py` | `python scripts/sitemap_checker.py URL --sample 50 --json` |
-| Sitemap lastmod plausibility (coverage, invalid / future / one-date-everywhere, 20-page comparison with the pages' own modified dates) | §11 | `sitemap_checker.py` | `python scripts/sitemap_checker.py URL --lastmod --json` (`--no-page-dates` skips the page fetches) |
+| Sitemap lastmod plausibility (coverage, invalid / future / time without time zone / one-date-everywhere, 20-page comparison with the pages' own modified dates) | §11 | `sitemap_checker.py` | `python scripts/sitemap_checker.py URL --lastmod --json` (`--no-page-dates` skips the page fetches) |
 | Sitemap structure (index layout, per-section children, file sizes, duplicates, foreign hosts, http entries) | §11 | `sitemap_checker.py` | `python scripts/sitemap_checker.py URL --structure --json` |
 | Page indexing week over week (two GSC exports: reasons that moved, technical vs quality vs discovery, one to investigate) | §11 | `index_coverage_diff.py` | `python scripts/index_coverage_diff.py last-week.zip this-week.zip --shipped shipped.txt --json` (`--examples OLD NEW --sitemap URL` for one reason's URLs) |
 | Sitemap vs crawl reconciliation (unlisted indexable pages; listed noindex / redirect / canonicalised / 404 URLs; orphans after a complete crawl; `sections`: the gap per site section, a finding when one section is mostly unlisted) | §11, §9 | `sitemap_checker.py` | `python scripts/sitemap_checker.py URL --reconcile site_graph.json --json` |

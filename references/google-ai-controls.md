@@ -29,7 +29,7 @@ How to use this in an audit:
 - **An owner who wants out of AI answers but not out of Search**: set the Search generative AI control to exclude the site. Do not use `noindex`, and do not expect `Google-Extended` to do it.
 - **An owner who wants out of training only**: `Google-Extended` in robots.txt. Say plainly that this leaves AI Overviews and AI Mode unchanged.
 - **Paywalled content**: paywalled structured data together with `data-nosnippet` or `max-snippet`.
-- Google says it intends to support the shared AI-training preference signal (`User-agent: __usage_ai-training`) in early 2027. Until it ships, do not recommend it as a working control.
+- Google says it intends to support the shared AI-training preference signal (`User-agent: __usage_ai-training`, from the IETF AIPREF work) in early 2027, read as a `Google-Extended` disallow when the site does not name `Google-Extended` itself ([announcement](https://developers.google.com/search/blog/2026/10/ai-training-control)). Until it ships, do not recommend it as a working control.
 
 ## How Google AI Answers Pick and Attribute Sources
 

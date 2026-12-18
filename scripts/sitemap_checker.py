@@ -240,6 +240,24 @@ def _collect_entries(primary_url: str, xml: str, base: str, timeout: int = 12, m
     return {"entries": entries, "files": files, "is_index": is_index, "truncated": truncated}
 
 
+# Curly quotes a word processor substitutes for straight ones; inside a tag they break XML parsing.
+_CURLY_QUOTES = "\u201c\u201d\u2018\u2019"
+_TAG_RE = re.compile(r"<[^<>]*>")
+
+
+def curly_quote_tags(xml: str, limit: int = 3) -> list[str]:
+    """Tags (the XML declaration, <urlset xmlns=...>) that contain curly quotes, up to `limit`."""
+    hits = [t for t in _TAG_RE.findall(xml or "") if any(q in t for q in _CURLY_QUOTES)]
+    return [h[:120] for h in hits[:limit]]
+
+
+def lastmod_time_without_zone(value: str) -> bool:
+    """A W3C datetime that gives a time but no time-zone offset. Google treats it as invalid:
+    "if you include a time, you must also specify a time zone offset"."""
+    m = _W3C_DATE_RE.match(value or "")
+    return bool(m and m.group(4) is not None and m.group(7) is None)
+
+
 def _parse_w3c(value: str):
     """A sitemap <lastmod> as an aware datetime, or None when malformed."""
     from datetime import datetime, timedelta, timezone
@@ -296,8 +314,11 @@ def analyze_lastmod(entries: list[dict], sample: int = LASTMOD_SAMPLE, check_pag
     now = now or datetime.now(timezone.utc)
     total = len(entries)
     with_lm = [e for e in entries if e.get("lastmod")]
-    invalid, future, parsed = [], [], []
+    invalid, future, parsed, no_zone = [], [], [], []
     for e in with_lm:
+        if lastmod_time_without_zone(e["lastmod"]):
+            no_zone.append(f"{e['url']} ({e['lastmod']})")
+            continue
         dt = _parse_w3c(e["lastmod"])
         if dt is None:
             invalid.append(e["url"])
@@ -316,6 +337,8 @@ def analyze_lastmod(entries: list[dict], sample: int = LASTMOD_SAMPLE, check_pag
         "coverage": round(len(with_lm) / total, 3) if total else 0.0,
         "invalid": invalid[:10],
         "invalid_count": len(invalid),
+        "time_without_zone": no_zone[:10],
+        "time_without_zone_count": len(no_zone),
         "future": future[:10],
         "future_count": len(future),
         "most_common_value": top_value,
@@ -339,6 +362,11 @@ def analyze_lastmod(entries: list[dict], sample: int = LASTMOD_SAMPLE, check_pag
     if invalid:
         issues.append({"severity": "warning", "finding": f"{len(invalid)} <lastmod> value(s) are not W3C datetimes (e.g. {', '.join(invalid[:2])}).",
                        "fix": "Use YYYY-MM-DD or full ISO 8601 with a timezone."})
+    if no_zone:
+        issues.append({"severity": "warning",
+                       "finding": f"{len(no_zone)} <lastmod> value(s) give a time with no time-zone offset (e.g. {no_zone[0]}); "
+                                  "Google treats these dates as invalid.",
+                       "fix": "Add the offset (2026-02-21T18:00:15+00:00) or drop the time (2026-02-21, read as midnight UTC)."})
     if future:
         issues.append({"severity": "high", "finding": f"{len(future)} <lastmod> value(s) are in the future (e.g. {future[0]}).",
                        "fix": "Generate lastmod from the content's actual modification time, in UTC; future dates are ignored and discredit the rest."})
@@ -820,6 +848,15 @@ def check_sitemaps(
         return out
 
     locs = re.findall(r"<loc>\s*([^<\s]+)\s*</loc>", xml, re.I)
+
+    curly = curly_quote_tags(xml)
+    if curly:
+        out["issues"].append({
+            "severity": "high",
+            "finding": f"The sitemap's XML contains curly quotes inside tags, which break XML parsing: {curly[0]}",
+            "fix": "Use straight quotes (\" or ') in the XML declaration and attributes; generate the file with code, "
+                   "not a word processor.",
+        })
 
     is_index = "<sitemap>" in xml.lower() and "<sitemapindex" in xml.lower()
     if is_index:

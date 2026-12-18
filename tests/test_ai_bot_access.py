@@ -149,7 +149,7 @@ def test_each_request_uses_a_fresh_session():
     """A challenge cookie earned by the browser must not let a crawler through."""
     result = run(lambda url, ua: FakeResponse(url))
 
-    assert FakeSession.created == 1 + len(result["bots"])
+    assert FakeSession.created == 2 + len(result["bots"])  # browser, each AI crawler, Googlebot
 
 
 def test_roles_limit_which_crawlers_are_tested():
@@ -219,3 +219,37 @@ def test_documented_user_agents_are_used_and_others_carry_their_token():
 
     ua, source = ai_bot_access.user_agent_for("Claude-SearchBot")
     assert source == "token" and "Claude-SearchBot" in ua
+
+
+# --- Googlebot (1.41.0) ----------------------------------------------------------------
+
+def test_googlebot_is_requested_with_its_documented_token():
+    seen = []
+    result = run(lambda url, ua: (seen.append(ua), FakeResponse(url))[1])
+
+    assert any("Googlebot/2.1; +http://www.google.com/bot.html" in ua for ua in seen)
+    assert result["googlebot"]["verdict"] == "allowed"
+    assert not warnings(result)
+    assert any("URL Inspection" in limit for limit in result["limits"])
+
+
+def test_a_refused_googlebot_is_a_lead_not_proof():
+    result = run(refuse("Googlebot", status_code=403, body=b"Forbidden"))
+
+    assert result["googlebot"]["verdict"] == "blocked"
+    warning = warnings(result)[0]
+    assert "Googlebot" in warning and "URL Inspection" in warning and "If the firewall" in warning
+    # It does not count against the AI crawler score.
+    assert result["score"] == 100
+
+
+def test_googlebot_can_be_skipped():
+    FakeSession.created = 0
+    with (
+        patch("ai_bot_access.requests.Session", side_effect=lambda: FakeSession(lambda url, ua: FakeResponse(url))),
+        patch("url_safety.socket.getaddrinfo", return_value=PUBLIC_IP),
+    ):
+        result = ai_bot_access.check_access("https://example.com/", googlebot=False)
+
+    assert result["googlebot"] is None
+    assert FakeSession.created == 1 + len(result["bots"])

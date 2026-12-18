@@ -17,6 +17,12 @@ Limits, repeated in every result:
   * 429 and 5xx responses mean rate limiting or an outage as often as a bot
     rule, so they are reported as inconclusive.
 
+Googlebot is tested too (--no-googlebot to skip): a firewall or CDN rule that refuses it
+drops the site from Google Search and its AI features alike. Google's own advice is that
+an overbroad firewall or CDN rule is the most common cause, and Google now sends Search
+Console notices to sites answering Googlebot with 403. A firewall that verifies Googlebot
+by IP is right to refuse this request, so a refusal here is a lead for URL Inspection.
+
 Usage:
     python ai_bot_access.py https://example.com
     python ai_bot_access.py https://example.com --roles search --json
@@ -65,6 +71,17 @@ DOCUMENTED_USER_AGENTS = {
     ),
     "DuckAssistBot": "DuckAssistBot/1.2; (+http://duckduckgo.com/duckassistbot.html)",
 }
+
+# Googlebot Smartphone, as Google documents it (the Chrome version changes; firewalls match the token).
+GOOGLEBOT_USER_AGENT = (
+    "Mozilla/5.0 (Linux; Android 6.0.1; Nexus 5X Build/MMB29P) AppleWebKit/537.36 (KHTML, like Gecko) "
+    "Chrome/131.0.0.0 Mobile Safari/537.36 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)"
+)
+GOOGLEBOT_LIMIT = (
+    "Googlebot was requested from this machine, not from Google's IP ranges. A firewall that verifies "
+    "Googlebot by IP or reverse DNS should refuse it, and that is correct. A refusal is a problem only "
+    "when the rule matches the user agent: confirm with Search Console's URL Inspection live test."
+)
 
 # Statuses a bot rule answers with. 429 and 5xx are deliberately absent.
 BLOCK_STATUSES = {401, 403, 406, 451}
@@ -195,8 +212,9 @@ def _baseline_problem(baseline: dict) -> str:
     return ""
 
 
-def check_access(url: str, roles=("search", "user"), timeout: int = 12, workers: int = 3) -> dict:
-    """Fetch url as a browser and as each AI crawler in `roles`, and compare."""
+def check_access(url: str, roles=("search", "user"), timeout: int = 12, workers: int = 3,
+                 googlebot: bool = True) -> dict:
+    """Fetch url as a browser, as each AI crawler in `roles` and (by default) as Googlebot, and compare."""
     safe = validate_url(url)
     if not safe.ok:
         return {"url": url, "error": f"URL safety check failed: {safe.reason}"}
@@ -206,6 +224,7 @@ def check_access(url: str, roles=("search", "user"), timeout: int = 12, workers:
     baseline = fetch(target, BROWSER_USER_AGENT, timeout)
     with ThreadPoolExecutor(max_workers=workers) as pool:
         responses = dict(zip(crawlers, pool.map(lambda c: fetch(target, user_agent_for(c)[0], timeout), crawlers)))
+    google = fetch(target, GOOGLEBOT_USER_AGENT, timeout) if googlebot else None
 
     problem = _baseline_problem(baseline)
     bots = {}
@@ -243,18 +262,32 @@ def check_access(url: str, roles=("search", "user"), timeout: int = 12, workers:
     if inconclusive and not problem:
         issues.append(f"ℹ️ Inconclusive (rate limited, server error or network error): {', '.join(inconclusive)}")
 
+    googlebot_result = None
+    if google is not None:
+        verdict, vendor = ("inconclusive", "") if problem else classify(google, baseline)
+        googlebot_result = {"status": google["status"], "verdict": verdict, "challenge_vendor": vendor or None,
+                            "server": google["server"], "error": google["error"]}
+        if verdict in ("blocked", "challenged"):
+            what = f"{vendor} challenge" if vendor else f"HTTP {google['status']}"
+            issues.insert(0,
+                f"⚠️ Googlebot's user agent was refused ({what}) while a browser was served. If the firewall or CDN "
+                "matches the user agent, Googlebot is blocked and the site drops out of Google Search and its AI "
+                "features. Confirm with Search Console's URL Inspection live test; if it fails there, allow "
+                "verified Googlebot (Google's published IP ranges) in the bot rule")
+
     allowed_search = [c for c in conclusive_search if bots[c]["verdict"] == "allowed"]
     return {
         "url": target,
         "status": "inconclusive" if problem else "ok",
         "baseline": {k: baseline[k] for k in ("status", "final_url", "bytes", "server", "error")},
         "bots": bots,
+        "googlebot": googlebot_result,
         "refused_search": refused["search"],
         "refused_user": refused["user"],
         "inconclusive": inconclusive,
         "score": round(100 * len(allowed_search) / len(conclusive_search)) if conclusive_search and not problem else None,
         "issues": issues,
-        "limits": LIMITS,
+        "limits": LIMITS + ([GOOGLEBOT_LIMIT] if googlebot else []),
         "error": None,
     }
 
@@ -273,6 +306,7 @@ def main():
         default="search,user",
         help="Comma-separated crawler roles to test: search, user, training (default: search,user)",
     )
+    parser.add_argument("--no-googlebot", action="store_true", help="Skip the Googlebot request")
     parser.add_argument("--timeout", type=int, default=12, help="Per-request timeout in seconds (default: 12)")
     parser.add_argument("--json", "-j", action="store_true", help="Output as JSON")
     args = parser.parse_args()
@@ -283,7 +317,7 @@ def main():
         print(json.dumps({"error": f"unknown roles: {', '.join(unknown)}"}) if args.json else f"Error: unknown roles: {', '.join(unknown)}")
         sys.exit(1)
 
-    result = check_access(args.url, roles=roles, timeout=args.timeout)
+    result = check_access(args.url, roles=roles, timeout=args.timeout, googlebot=not args.no_googlebot)
     if args.json:
         print(json.dumps(result, indent=2))
         return
@@ -298,6 +332,10 @@ def main():
     for crawler, bot in result["bots"].items():
         vendor = f", {bot['challenge_vendor']} challenge" if bot["challenge_vendor"] else ""
         print(f"  {crawler} ({bot['role']}): HTTP {bot['status']} -> {bot['verdict']}{vendor}")
+    gb = result.get("googlebot")
+    if gb:
+        vendor = f", {gb['challenge_vendor']} challenge" if gb["challenge_vendor"] else ""
+        print(f"  Googlebot: HTTP {gb['status']} -> {gb['verdict']}{vendor}")
     if result["issues"]:
         print(f"\nIssues ({len(result['issues'])}):")
         for issue in result["issues"]:

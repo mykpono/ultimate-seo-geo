@@ -34,12 +34,12 @@ Always use **JSON-LD** (`<script type="application/ld+json">`). Google's documen
 | Person | Author/team | name, jobTitle, url, sameAs, image, worksFor |
 | ProfilePage | Author profile pages | mainEntity (Person), name, url, description, sameAs |
 | ContactPage | Contact pages | name, url |
-| VideoObject | Video content | name, description, thumbnailUrl, uploadDate, duration, contentUrl |
+| VideoObject | Video content | name, description, thumbnailUrl, uploadDate, duration, contentUrl (Googlebot must be able to fetch the file; on a site with much explicit video, unfetchable files can demote all its explicit pages) |
 | ImageObject | Image content | contentUrl, caption, creator, copyrightHolder |
 | Event | Events | name, startDate, endDate, location, organizer, offers |
 | JobPosting | Job listings | title, description, datePosted, hiringOrganization, jobLocation |
 | Course | Educational content | name, description, provider, hasCourseInstance |
-| QAPage | Genuine user Q&A pages | mainEntity (Question + Answer), dateCreated, author |
+| QAPage | Genuine user Q&A pages | mainEntity (Question with `answerCount`, required, 0 if none; Answer), dateCreated, author; `upvoteCount` recommended |
 | DiscussionForumPosting | Forum threads | headline, author, datePublished, text, url |
 | LoyaltyProgram | Membership pricing | membershipPointsEarned, eligibleQuantity (added June 2025) |
 

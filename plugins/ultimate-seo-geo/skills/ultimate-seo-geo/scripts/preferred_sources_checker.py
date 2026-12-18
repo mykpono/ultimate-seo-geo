@@ -1,7 +1,13 @@
 #!/usr/bin/env python3
 """
-Check whether a page offers Google's "preferred sources" opt-in, and whether the
-URL is even eligible to be one.
+Check whether a page offers Google's Favorites opt-in (called "preferred sources"
+until December 1, 2026), and whether the URL is even eligible to be one.
+
+Google's current markup is <div google-favorites-btn data-label="source"></div>
+(data-label: default, source or creator; it only changes the button text). The older
+google-add-preferred-source-btn attribute "continues to work". The deeplink is
+https://www.google.com/preferences/favorites?q=<site URL>.
+https://developers.google.com/search/docs/appearance/preferred-sources
 
 CONTEXT
 -------
@@ -52,11 +58,15 @@ PUBLISHER_JS = "news.google.com/swg/js/v1/publisher.js"
 
 # The documented button placeholder. Attribute may appear bare or valued, and
 # frameworks routinely reorder or add attributes, so match the attribute itself.
-BUTTON_ATTR_RE = re.compile(r"google-add-preferred-source-btn", re.I)
+BUTTON_ATTR_RE = re.compile(r"google-(favorites|add-preferred-source)-btn", re.I)
+BUTTON_TAG_RE = re.compile(r"<[^>]*\bgoogle-favorites-btn\b[^>]*>", re.I)
+DATA_LABEL_RE = re.compile(r"""\bdata-label\s*=\s*["']?([\w-]*)""", re.I)
+DATA_LABELS = ("default", "source", "creator")
 
-# Deeplink route, for pages that cannot run the script.
+# Deeplink route, for pages that cannot run the script. /preferences/favorites is the current
+# route; /preferences/source is the one documented before the rename.
 DEEPLINK_RE = re.compile(
-    r"https?://(?:www\.)?google\.com/preferences/source\?q=([^\"'\s>&]+)", re.I
+    r"https?://(?:www\.)?google\.com/preferences/(favorites|source)\?q=([^\"'\s>&]+)", re.I
 )
 
 # The advanced route drives the flow programmatically rather than via the div.
@@ -124,6 +134,9 @@ def check_preferred_sources(url: str, timeout: int = 15) -> dict:
             "advanced_api": False,
         },
         "deeplink_targets": [],
+        "button_attribute": None,
+        "button_labels": [],
+        "deeplink_routes": [],
         "implemented": False,
         "error": "",
     }
@@ -135,10 +148,16 @@ def check_preferred_sources(url: str, timeout: int = 15) -> dict:
         return result
 
     result["integration"]["publisher_js"] = PUBLISHER_JS in html
-    result["integration"]["button_element"] = bool(BUTTON_ATTR_RE.search(html))
+    attrs = {m.lower() for m in BUTTON_ATTR_RE.findall(html)}
+    result["integration"]["button_element"] = bool(attrs)
+    if attrs:
+        result["button_attribute"] = "favorites" if "favorites" in attrs else "legacy"
+    result["button_labels"] = sorted({(m.group(1) or "").lower() for tag in BUTTON_TAG_RE.findall(html)
+                                      for m in [DATA_LABEL_RE.search(tag)] if m})
     deeplinks = DEEPLINK_RE.findall(html)
     result["integration"]["deeplink"] = bool(deeplinks)
-    result["deeplink_targets"] = sorted(set(deeplinks))
+    result["deeplink_targets"] = sorted({target for _, target in deeplinks})
+    result["deeplink_routes"] = sorted({route.lower() for route, _ in deeplinks})
     result["integration"]["advanced_api"] = bool(ADVANCED_API_RE.search(html))
 
     result["implemented"] = any(result["integration"].values())
@@ -156,27 +175,27 @@ def build_findings(result: dict) -> list[dict]:
     if not result["implemented"]:
         findings.append({
             "severity": "info",
-            "finding": "No preferred sources opt-in found on the page",
+            "finding": "No Favorites (formerly preferred sources) opt-in found on the page",
             "impact": (
-                "Readers have no in-page way to mark this publication as a preferred source. "
+                "Readers have no in-page way to add this publication to their Google Favorites. "
                 "Preferred sources drive the 'preferred' badge and more prominent Top Stories "
                 "placement, and since July 17, 2026 can surface inside AI Overviews on "
                 "developing-news queries."
             ),
             "fix": (
                 "Add the documented two-line button near existing reader intent (article footer "
-                "or newsletter module):\n"
+                "or newsletter module); data-label=\"creator\" on author pages:\n"
                 '<script async src="https://news.google.com/swg/js/v1/publisher.js"></script>\n'
-                "<div google-add-preferred-source-btn></div>"
+                '<div google-favorites-btn data-label="source"></div>'
             ),
             "applies_to": "News and publisher sites only — skip if the site publishes no dated news content.",
         })
     elif integ["button_element"] and not integ["publisher_js"]:
         findings.append({
             "severity": "warning",
-            "finding": "Preferred sources button element present but publisher.js is not loaded",
+            "finding": "Favorites button element present but publisher.js is not loaded",
             "impact": (
-                "The <div google-add-preferred-source-btn> placeholder renders nothing without "
+                "The button placeholder (google-favorites-btn) renders nothing without "
                 "the Google publisher script. The opt-in is silently broken."
             ),
             "fix": (
@@ -184,6 +203,26 @@ def build_findings(result: dict) -> list[dict]:
                 "before the button element."
             ),
             "applies_to": "Any page carrying the button element.",
+        })
+
+    bad_labels = [label for label in result.get("button_labels") or [] if label not in DATA_LABELS]
+    if bad_labels:
+        findings.append({
+            "severity": "info",
+            "finding": f"Favorites button data-label is not a documented value: {', '.join(bad_labels)}",
+            "impact": "Google documents default, source and creator; another value may fall back to the default text.",
+            "fix": 'Use data-label="source" for a publication, "creator" for a person, or leave it out.',
+            "applies_to": "Any page carrying the button element.",
+        })
+    if result.get("button_attribute") == "legacy" or "source" in (result.get("deeplink_routes") or []):
+        findings.append({
+            "severity": "info",
+            "finding": "Opt-in uses the pre-Favorites markup (google-add-preferred-source-btn or /preferences/source)",
+            "impact": ("Google says the old button attribute continues to work. Its examples now use google-favorites-btn "
+                       "with data-label, and the deeplink https://www.google.com/preferences/favorites?q=."),
+            "fix": ('When the template is next touched, switch to <div google-favorites-btn data-label="source"></div> '
+                    "and update any custom badge or link text from \"preferred source\" to \"favorites\"."),
+            "applies_to": "Optional; nothing is broken.",
         })
 
     if not result["eligibility"]["url_is_host_level"]:
@@ -201,7 +240,7 @@ def build_findings(result: dict) -> list[dict]:
 
 
 def print_human(result: dict) -> None:
-    print(f"Preferred Sources Check — {result['url']}")
+    print(f"Google Favorites (preferred sources) check — {result['url']}")
     print("=" * 62)
 
     if result["error"]:
