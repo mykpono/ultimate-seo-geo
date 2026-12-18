@@ -68,7 +68,7 @@ a CSV export with `scripts/gsc_ai_import.py`.
 
 **How to read it.** AI figures are a **subset** of the search type's totals, never extra traffic: do not
 add them to Performance figures. Compare a page's AI CTR with its ordinary CTR, and track the AI share of
-impressions. The Insights report's Generative AI card (rolling out from Dec 1; not in the API) groups AI
+impressions. The Insights report's Generative AI card (from Dec 1; not in the API) groups AI
 queries into themes with an **impression share** band (0–20% … 80–100%, groups over 100 impressions):
 quote the band, never a point value.
 
@@ -316,7 +316,8 @@ to site owners, so referral sessions and the proxies below are the only signals 
 | Metric | Tool | What It Indicates |
 |---|---|---|
 | **AI Overviews / AI Mode impressions and clicks** | `gsc_query.py --generative-ai` | **Direct**: clicks, impressions, CTR; no queries |
-| **AI assistant referral sessions** | GA4 via `ga4_report.py --ai-referrals` (sessionSource `chatgpt.com`, `perplexity.ai`, `claude.ai`, `gemini.google.com`, `copilot.microsoft.com` and others) | Clicks from AI answers that carried a referrer or `utm_source`. A floor, not a total |
+| **AI assistant referral sessions** | `ga4_report.py --ai-referrals` (AI hosts plus GA4's AI Assistant channel) | AI clicks with a referrer or `utm_source`; a floor |
+| **UK clicks from Google AI features** | `ga4_report.py --google-ai-uk` (`googsrc=ai-uk`) | UK only; part of the GSC total |
 | **Direct traffic uplift** | GA4 | AI clicks that arrived with neither (app clicks, copied links) |
 | **Branded search impressions** | GSC | Brand visibility in AI-driven discovery |
 | **Brand mention volume** | Google Alerts, Ahrefs Mentions | AI training signal health |

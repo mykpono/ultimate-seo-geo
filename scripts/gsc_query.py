@@ -19,6 +19,9 @@ Usage:
     python scripts/gsc_query.py sc-domain:example.com --top-pages 10 --keep-fragments --json
     python scripts/gsc_query.py sc-domain:example.com --generative-ai --top-pages 20 --json
     python scripts/gsc_query.py sc-domain:example.com --generative-ai --search-type discover --dimension date --json
+    python scripts/gsc_query.py sc-domain:example.com --by-search-type --json
+    python scripts/gsc_query.py sc-domain:example.com --countries gbr,irl --devices mobile --top-pages 20 --json
+    python scripts/gsc_query.py "sc-creator-profile:youtube.com/@example" --dimension date --json
 
 --generative-ai sends scope=generativeAi (Search Analytics API, December 9, 2026): clicks,
 impressions and CTR from AI Overviews, AI Mode and Discover's AI features, matching the
@@ -78,6 +81,14 @@ GENERATIVE_AI_LIMIT = (
     "features. No position and no queries. These are a subset of the same search type's totals, "
     "not extra traffic: never add them to the ordinary figures."
 )
+
+PLATFORM_LIMIT = (
+    "Platform property (sc-creator-profile:): a verified YouTube, Instagram, TikTok or X profile, not a "
+    "website. Data starts on the day the profile was verified; never add it to a site property's figures."
+)
+
+# filterLists (Search Analytics API): exact-match lists, only for these two dimensions.
+FILTER_LIST_DEVICES = ("DESKTOP", "MOBILE", "TABLET")
 
 INSTALL_MSG = (
     "Install the Google libraries once:\n"
@@ -207,8 +218,59 @@ def format_rows(raw_response: dict, dimensions: list[str]) -> list[dict]:
 
 
 def property_type(site_url: str) -> str:
-    """'domain' for sc-domain: properties, 'url_prefix' otherwise."""
-    return "domain" if str(site_url).strip().lower().startswith("sc-domain:") else "url_prefix"
+    """'domain' for sc-domain:, 'platform' for sc-creator-profile: (a social profile), 'url_prefix' otherwise."""
+    s = str(site_url).strip().lower()
+    if s.startswith("sc-domain:"):
+        return "domain"
+    if s.startswith("sc-creator-profile:"):
+        return "platform"
+    return "url_prefix"
+
+
+def parse_filter_lists(countries: str | None, devices: str | None) -> tuple[list, str | None]:
+    """The API's filterLists for --countries / --devices, or an error message.
+
+    Countries are ISO 3166-1 alpha-3 codes (gbr, usa), as Search Console returns them.
+    """
+    lists = []
+    if countries:
+        codes = [c.strip().lower() for c in countries.split(",") if c.strip()]
+        bad = [c for c in codes if len(c) != 3 or not c.isalpha()]
+        if bad or not codes:
+            return [], f"--countries takes ISO 3166-1 alpha-3 codes such as gbr,usa; not {', '.join(bad) or countries!r}."
+        lists.append({"dimension": "country", "expressions": codes})
+    if devices:
+        names = [d.strip().upper() for d in devices.split(",") if d.strip()]
+        bad = [d for d in names if d not in FILTER_LIST_DEVICES]
+        if bad or not names:
+            return [], f"--devices takes {', '.join(d.lower() for d in FILTER_LIST_DEVICES)}; not {', '.join(bad) or devices!r}."
+        lists.append({"dimension": "device", "expressions": names})
+    return lists, None
+
+
+def filter_groups(query_filter: str | None, filter_lists: list) -> list | None:
+    """One dimensionFilterGroup holding the query filter and any filter lists (all must match)."""
+    group: dict = {}
+    if query_filter:
+        group["filters"] = [{"dimension": "query", "operator": "contains", "expression": query_filter}]
+    if filter_lists:
+        group["filterLists"] = filter_lists
+    return [group] if group else None
+
+
+def search_type_totals(service, site_url: str, bounds: tuple, base_extra: dict) -> list[dict]:
+    """Clicks and impressions per search type for one window, and the generative AI subset where
+    the API serves it. Each type is counted apart: they never add up to a site total."""
+    out = []
+    for search_type in SEARCH_TYPES:
+        extra = {**base_extra, "type": search_type}
+        entry = {"search_type": search_type, **fetch_totals(service, site_url, bounds, "byProperty", extra=extra)}
+        if search_type in GENERATIVE_AI_SEARCH_TYPES and "clicks" in entry and bounds[1] >= GENERATIVE_AI_FROM:
+            ai = fetch_totals(service, site_url, bounds, "byProperty", extra={**extra, "scope": "generativeAi"})
+            if "clicks" in ai:
+                entry["generative_ai"] = {"clicks": ai["clicks"], "impressions": ai["impressions"]}
+        out.append(entry)
+    return out
 
 
 def merge_page_rows(rows: list[dict], dimensions: list[str]) -> tuple[list[dict], dict]:
@@ -311,7 +373,8 @@ def main():
     )
     parser.add_argument(
         "site_url",
-        help='GSC property URL, e.g. "https://example.com/" or "sc-domain:example.com"',
+        help=('GSC property URL, e.g. "https://example.com/", "sc-domain:example.com", or a platform '
+              'property as sites.list spells it, e.g. "sc-creator-profile:youtube.com/@example"'),
     )
     parser.add_argument(
         "--days", "-d", type=int, default=28,
@@ -368,6 +431,19 @@ def main():
               "no position or queries; data from 2026-05-18."),
     )
     parser.add_argument(
+        "--countries",
+        help="Only these countries: comma-separated ISO 3166-1 alpha-3 codes, e.g. gbr,irl (API filterLists)",
+    )
+    parser.add_argument(
+        "--devices",
+        help="Only these devices: comma-separated desktop, mobile, tablet (API filterLists)",
+    )
+    parser.add_argument(
+        "--by-search-type", action="store_true",
+        help=("Window totals for every search type (web, image, video, news, discover, googleNews, "
+              "webMultimodal), with the generative AI subset where the API serves it. One request per type."),
+    )
+    parser.add_argument(
         "--keep-fragments", action="store_true",
         help="Return raw page rows; do not merge /page#fragment and other spellings of one page",
     )
@@ -392,7 +468,21 @@ def main():
     # the N with most impressions: the API returns rows in click order, so the top N by
     # impressions and a top page's fragment rows can sit far below the first N rows.
 
+    def fail(problem: str) -> None:
+        print(json.dumps({"error": problem}) if args.json else f"Error: {problem}")
+        sys.exit(2)
+
+    filter_lists, problem = parse_filter_lists(args.countries, args.devices)
+    if problem:
+        fail(problem)
+    if args.by_search_type and (args.generative_ai or args.search_type != "web" or args.top_pages or args.top_queries):
+        fail("--by-search-type reads every search type and both scopes; drop --generative-ai, --search-type "
+             "and --top-pages/--top-queries.")
+    groups = filter_groups(args.query, filter_lists)
+
     extra: dict = {}
+    if groups:
+        extra["dimensionFilterGroups"] = groups
     if args.search_type != "web":
         extra["type"] = args.search_type
     if args.generative_ai:
@@ -407,8 +497,7 @@ def main():
         elif args.query:
             problem = "--generative-ai cannot filter by query: the API returns no query data for this scope."
         if problem:
-            print(json.dumps({"error": problem}) if args.json else f"Error: {problem}")
-            sys.exit(2)
+            fail(problem)
         extra["scope"] = "generativeAi"
 
     creds = _load_credentials()
@@ -425,9 +514,38 @@ def main():
                         "not as a rise from nothing."),
         }]
 
+    limits = [PROPERTY_LIMIT]
+    if property_type(args.site_url) == "platform":
+        limits.append(PLATFORM_LIMIT)
+
+    if args.by_search_type:
+        by_type = search_type_totals(service, args.site_url, (start, end), extra)
+        failed = [t for t in by_type if "clicks" not in t]
+        if len(failed) == len(by_type):
+            fail(f"Search Console returned no totals: {failed[0].get('reason')}")
+        result = {"site_url": args.site_url, "property_type": property_type(args.site_url),
+                  "start_date": start.isoformat(), "end_date": end.isoformat(), "settled": settled,
+                  "warnings": warnings, "filter_lists": filter_lists, "by_search_type": by_type,
+                  "limits": limits + ["Each search type is counted apart; they never add up to one site total. "
+                                      "generative_ai is a subset of its own search type's figures."]}
+        if args.json:
+            print(json.dumps(result, indent=2))
+        else:
+            print(f"Search Console — {args.site_url}\nDate range: {result['start_date']} to {result['end_date']}")
+            for t in by_type:
+                if "clicks" not in t:
+                    print(f"  {t['search_type']:<14} not measured ({t.get('reason')})")
+                    continue
+                ai = t.get("generative_ai")
+                ai_text = f"   AI features: {ai['clicks']:,} clicks, {ai['impressions']:,} impr" if ai else ""
+                print(f"  {t['search_type']:<14} {t['clicks']:>9,} clicks {t['impressions']:>11,} impr{ai_text}")
+            for note in result["limits"]:
+                print(f"Note: {note}")
+        return
+
     if top_n:
         raw, truncated = fetch_all_rows(service, args.site_url, start.isoformat(), end.isoformat(),
-                                        [dimension], query_filter=args.query, extra=extra)
+                                        [dimension], extra=extra)
     else:
         raw = query_search_analytics(
             service=service,
@@ -435,7 +553,6 @@ def main():
             start_date=start.isoformat(),
             end_date=end.isoformat(),
             dimensions=[dimension],
-            query_filter=args.query,
             row_limit=row_limit,
             extra=extra,
         )
@@ -455,12 +572,10 @@ def main():
     rows = format_rows(raw, [dimension])
     # Totals with the same window, filter and aggregation as the rows: the figures to quote,
     # and the denominator that says how much of the traffic the rows carry.
-    filters = ([{"dimension": "query", "operator": "contains", "expression": args.query}] if args.query else None)
     totals = fetch_totals(service, args.site_url, (start, end), "byPage" if dimension == "page" else "byProperty",
-                          filters, extra=extra)
+                          extra=extra)
     if truncated is None:
         truncated = len(rows) >= min(row_limit, API_MAX_ROWS)
-    limits = [PROPERTY_LIMIT]
     if args.generative_ai:
         limits.insert(0, GENERATIVE_AI_LIMIT)
         if not rows:
@@ -495,6 +610,7 @@ def main():
         "end_date": end.isoformat(),
         "search_type": args.search_type,
         "scope": "generativeAi" if args.generative_ai else "all",
+        "filter_lists": filter_lists,
         "dimensions": [dimension],
         "settled": settled,
         "warnings": warnings,

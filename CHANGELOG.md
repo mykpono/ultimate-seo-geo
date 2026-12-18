@@ -1,5 +1,31 @@
 # Changelog
 
+## [1.40.0] - 2026-12-18
+
+Google Search releases from November and December 2026, part 3: newer Search Console and GA4
+data sources. Checked against Google's Search Analytics API reference, its "identify Google Search
+traffic" page and GA4's default channel group page.
+
+### Added
+- **`gsc_query.py --by-search-type`**: window totals for every search type (web, image, video, news,
+  discover, googleNews, webMultimodal), with the generative AI subset for web, webMultimodal and
+  discover from May 18, 2026. Each type is reported apart and never summed. webMultimodal covers
+  Google Lens, Circle to Search and image uploads.
+- **`gsc_query.py --countries` / `--devices`**: the API's `filterLists` (added November 2026), exact
+  ISO alpha-3 country codes and desktop, mobile, tablet. Rows and totals use the same filter group,
+  together with `--query`. Google allows lists for these two dimensions only.
+- **Platform properties** (`sc-creator-profile:`, API support from December 9, 2026): recognised as
+  `property_type: platform`, with a note that the figures are a social profile's, start on the day it
+  was verified, and never add to a website's.
+- **`ga4_report.py --google-ai-uk`**: sessions that landed with `googsrc=ai-uk` (UK clicks from AI
+  Overviews, AI Mode and Discover's AI features, from December 1, 2026), per landing page with the
+  query string removed. It says that this is UK-only and a part of the total.
+
+### Changed
+- **`ga4_report.py --ai-referrals`** also counts GA4's own AI Assistant channel (medium
+  `ai-assistant`), names an unlisted assistant by its host, adds Grok, and says that GA4 counts Google's
+  AI Overviews and AI Mode as Organic Search.
+
 ## [1.39.0] - 2026-12-18
 
 Google Search releases from November and December 2026, part 2: dated events that move Search
