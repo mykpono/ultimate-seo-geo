@@ -33,7 +33,7 @@ Google's [Optimizing your website for generative AI features on Google Search](h
 - **Eligibility:** the page must be indexed and eligible to show a snippet, and the guide says the site must be included in the "Search generative AI features" setting in Search Console. Indexing and serving are not guaranteed.
 - **What it asks for:** non-commodity content (a distinct point of view, first-hand experience, expert takes), crawlable and indexable pages, semantic HTML, sound JavaScript SEO, less duplicate content, supporting images and video, Merchant Center feeds for retailers and a Business Profile for local businesses.
 - **What it warns against:** inauthentic "mentions" across the web, tools that promise ranking success or claim internal Google metrics, and pages made at scale for fan-out queries (scaled content abuse; see § 19 rule 10c).
-- **Measurement:** the Search Console Generative AI performance report (AI features in Search and Discover). Clicks, impressions, CTR; API: `gsc_query.py --generative-ai`; see `references/analytics-reporting.md`.
+- **Measurement:** the Search Console Generative AI performance report (AI features in Search and Discover): clicks, impressions, CTR via `gsc_query.py --generative-ai`; see `references/analytics-reporting.md`.
 
 When a third-party claim about Google AI features conflicts with this page, the page wins.
 
@@ -607,21 +607,19 @@ Empirical data from Princeton's Generative Engine Optimization study on specific
 
 ## Content Type Citation Share
 
-Which content types get cited most by AI systems. Unsourced estimate: a rough ordering, not a measurement.
+Which content types get cited most by AI systems. Rough, unsourced.
 
 | Content Type | Citation Share | Why AI Cites It |
 |---|---|---|
 | **Comparison articles** | ~33% | Structured, balanced, high-intent queries |
 | **Definitive guides** | ~15% | Comprehensive, authoritative single source |
 | **Original research/data** | ~12% | Unique, citable statistics unavailable elsewhere |
-| **Best-of / listicles** | ~10%, falling (see below) | Clear structure, entity-rich; see the note below |
+| **Best-of / listicles** | ~10%, falling | Self-ranking vendor lists lost citations, Dec 2026 (§ 19 rule 10c) |
 | **Product pages** | ~10% | Specific details AI can extract and attribute |
 | **How-to guides** | ~8% | Step-by-step structure matches procedural queries |
 | **Opinion / analysis** | ~10% | Expert perspective, quotable conclusions |
 
-**Implication**: If you only create one new content type for GEO, create a comparison article, written as a fair comparison.
-
-**Self-promotional listicles lost ground (December 2026).** AI Overviews cite far fewer "best X" lists by one of the listed vendors (DataForSEO data; confirmed by Google's Rajan Patel, [SER](https://www.seroundtable.com/google-confirms-improving-quality-of-ai-overviews-42776.html)), and such lists can breach the AI-manipulation spam policy (§ 19 rule 10c). Recommend a fair comparison that names its drawbacks instead.
+**Implication**: If you create only one new GEO content type, make it a fair comparison article.
 
 ---
 
@@ -642,7 +640,7 @@ Track whether AI systems are citing your content:
 
 A single check that shows a competitor and not the site proves nothing either way. Measure citation as a rate over repeated runs, with a margin of error.
 
-1. **Fix a prompt set** of 10–30 prompts, written the way users ask (category, comparison, problem and brand intents), not bare keywords. Keep it unchanged between measurements.
+1. **Fix a prompt set** of 10–30 prompts, written the way users ask (category, comparison, problem and brand intents), not bare keywords. Build it from real buyer questions and the five brand-check prompts: `references/geo-aeo-playbook.md` (Q1–Q3, P1). Keep it unchanged between measurements.
 2. **Pick the engines** the audience uses (ChatGPT with search, Perplexity, Google AI Mode / AI Overviews, Copilot, Claude), and note location and search mode.
 3. **Run each prompt at least 5 times per engine**, each in a fresh session (logged out or history off).
 4. **Record every run**:

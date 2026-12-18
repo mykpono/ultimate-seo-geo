@@ -212,7 +212,7 @@ High-link-earning content formats (by success rate):
 ### Process
 
 1. **Identify competitors**: 3-5 direct competitors ranking for target keywords
-2. **Export their link profiles**: Ahrefs / Moz / Semrush
+2. **Export their link profiles**: Ahrefs / Moz / Semrush. Without a paid tool, use the free sources under CommonCrawl Backlink Discovery
 3. **Find common linkers**: Sites linking to 2+ competitors but not you (highest priority)
 4. **Find unique linkers**: Sites that link to only one competitor — can be approached for your content
 5. **Identify link types**: Press, directories, resource pages, guest posts — match strategy accordingly
@@ -434,3 +434,10 @@ https://index.commoncrawl.org/CC-MAIN-latest/cdx?url=example.com/*&fl=original,t
 ```
 
 Note: CommonCrawl is a point-in-time snapshot, not real-time. For live data, use GSC → "Top Linking Sites." Combine CommonCrawl + GSC for a richer backlink sample without paid tools.
+
+**Other free backlink sources** (each is a sample, so say which one a count came from):
+
+| Source | Covers | Limit |
+|---|---|---|
+| Bing Webmaster Tools → Backlinks | The verified site's referring domains and anchors; "Similar sites" compares it with competitors | Bing's index only; the site must be verified |
+| Ahrefs free backlink checker | Any URL or domain, including competitors | Top 100 backlinks |
