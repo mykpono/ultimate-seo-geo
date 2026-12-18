@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>{{BASE}}/</loc></url>
+  <url><loc>{{BASE}}/products/skillet/</loc></url>
+  <url><loc>{{BASE}}/products/dutch-oven/</loc></url>
+  <url><loc>{{BASE}}/products/saucepan/</loc></url>
+  <url><loc>{{BASE}}/blog/</loc></url>
+  <url><loc>{{BASE}}/blog/season-cast-iron/</loc></url>
+</urlset>

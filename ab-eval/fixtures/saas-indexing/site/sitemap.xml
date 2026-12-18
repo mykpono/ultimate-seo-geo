@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>{{BASE}}/</loc></url>
+  <url><loc>{{BASE}}/features/</loc></url>
+  <url><loc>{{BASE}}/pricing/</loc></url>
+  <url><loc>{{BASE}}/blog/</loc></url>
+  <url><loc>{{BASE}}/blog/invoice-tips/</loc></url>
+  <url><loc>{{BASE}}/blog/late-payments/</loc></url>
+  <url><loc>{{BASE}}/guide/</loc></url>
+</urlset>

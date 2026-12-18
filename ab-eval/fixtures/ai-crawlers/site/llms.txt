@@ -1,0 +1,12 @@
+# Northwind Outdoor Gear
+
+> Tents, sleeping bags and buying guides.
+
+## Guides
+
+- [Tent sizing guide]({{BASE}}/guides/tent-sizing/): how to choose tent capacity
+- [Sleeping bag ratings]({{BASE}}/guides/sleeping-bag-ratings/): comfort vs limit ratings
+
+## Company
+
+- [About]({{BASE}}/about/)

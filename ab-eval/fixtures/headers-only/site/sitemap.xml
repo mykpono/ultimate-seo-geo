@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>{{BASE}}/</loc></url>
+  <url><loc>{{BASE}}/docs/</loc></url>
+  <url><loc>{{BASE}}/docs/quickstart/</loc></url>
+  <url><loc>{{BASE}}/pricing/</loc></url>
+  <url><loc>{{BASE}}/blog/</loc></url>
+  <url><loc>{{BASE}}/blog/alerting-basics/</loc></url>
+  <url><loc>{{BASE}}/blog/slo-guide/</loc></url>
+</urlset>

@@ -1,0 +1,12 @@
+User-agent: OAI-SearchBot
+Disallow: /
+
+User-agent: PerplexityBot
+Disallow: /
+
+User-agent: *
+Disallow: /checkout/
+Disallow: /account/
+Disallow: /search
+
+Sitemap: {{BASE}}/sitemap.xml

@@ -1,0 +1,10 @@
+{
+  "trailingSlash": true,
+  "redirects": [
+    {
+      "source": "/fr/teas/",
+      "destination": "/fr/thes/",
+      "permanent": true
+    }
+  ]
+}

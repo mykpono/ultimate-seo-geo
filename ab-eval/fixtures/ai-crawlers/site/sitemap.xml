@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>{{BASE}}/</loc></url>
+  <url><loc>{{BASE}}/guides/choosing-a-tent/</loc></url>
+  <url><loc>{{BASE}}/guides/sleeping-bag-ratings/</loc></url>
+  <url><loc>{{BASE}}/about/</loc></url>
+</urlset>

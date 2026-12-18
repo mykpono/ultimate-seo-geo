@@ -1,0 +1,15 @@
+{
+  "trailingSlash": true,
+  "redirects": [
+    {
+      "source": "/class-schedule/",
+      "destination": "/schedule/",
+      "permanent": true
+    },
+    {
+      "source": "/shop/(.*)",
+      "destination": "/",
+      "permanent": true
+    }
+  ]
+}
