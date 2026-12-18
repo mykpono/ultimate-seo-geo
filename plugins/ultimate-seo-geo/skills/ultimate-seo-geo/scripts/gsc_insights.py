@@ -312,10 +312,15 @@ def resolve_end(settled: dict, end_date: str | None = None, today: date | None =
     return today - timedelta(days=FALLBACK_LAG_DAYS), warnings
 
 
-def fetch_totals(service, site_url: str, bounds: tuple, aggregation: str, filters: list | None = None) -> dict:
-    """Clicks and impressions for the whole window, with no dimensions (one request)."""
+def fetch_totals(service, site_url: str, bounds: tuple, aggregation: str, filters: list | None = None,
+                 extra: dict | None = None) -> dict:
+    """Clicks and impressions for the whole window, with no dimensions (one request).
+
+    extra adds body fields the rows were fetched with (type, scope), so the total
+    measures the same thing as the rows it is compared with.
+    """
     body = {"startDate": bounds[0].isoformat(), "endDate": bounds[1].isoformat(), "dataState": "final",
-            "aggregationType": aggregation}
+            "aggregationType": aggregation, **(extra or {})}
     if filters:
         body["dimensionFilterGroups"] = [{"filters": filters}]
     try:

@@ -264,7 +264,10 @@ python scripts/link_opportunities.py --graph site_graph.json --target https://ex
 # Search Console opportunities: striking distance, low CTR, cannibalisation, decay, level changes, branded split (Tier 1)
 python scripts/gsc_insights.py sc-domain:example.com --all --json
 
-# Import a hand-exported GSC generative-AI performance CSV (no API exists)
+# GSC generative-AI performance (AI Overviews, AI Mode, Discover AI): clicks, impressions, CTR; no queries or position
+python scripts/gsc_query.py sc-domain:example.com --generative-ai --top-pages 20 --json
+
+# Same data from a CSV exported in Search Console, when there is no API sign-in
 python scripts/gsc_ai_import.py ai-performance-export.csv --json
 
 # Regression: score a transcript against eval fixtures

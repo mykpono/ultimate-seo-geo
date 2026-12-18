@@ -384,7 +384,8 @@ Lighthouse 13.4.0 is the latest stable version as of August 2026. Key changes:
 
 ## Google Core Updates (2026)
 
-- **December 2026 Core Update**: Pre-announced on the Search Status Dashboard on November 24, 2026 and scheduled for December; not released as of 2026-11-30. Google says it covers how its systems understand and rank relevant content, including for longer and more complex questions, and personalized results. Check its status before citing it.
+- **January 2027 Core Update**: Pre-announced December 16, 2026, scheduled for January 2027; Google says it improves how its systems evaluate content, including freshness, especially for longer, more complex questions.
+- **December 2026 Core Update**: Rolled out December 2 to December 18, 2026 (pre-announced November 24; Google confirmed the start only on December 16). Covers how its systems understand and rank relevant content, including longer and more complex questions, and personalized results. The December 2026 spam update (December 8 to 9) ran inside it. Dates and later updates: `references/analytics-reporting.md` → Algorithm Update Response Protocol.
 - **November 2026 Core Update**: November 10 to about November 24, 2026 (dashboard duration 13 days 20 hours).
 - **May 2026 Core Update**: Rolled out May 21 to June 2, 2026. Continued the December 2025 trajectory of universal E-E-A-T enforcement.
 - **March 2026 Core Update**: Completed April 8, 2026 (rollout March 27 to April 8).

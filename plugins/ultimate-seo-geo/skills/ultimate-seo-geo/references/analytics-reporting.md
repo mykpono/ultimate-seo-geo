@@ -1,4 +1,4 @@
-<!-- Updated: 2026-08-22 | Review: 2027-02-22 -->
+<!-- Updated: 2026-12-18 | Review: 2027-03-18 -->
 
 # Analytics & SEO Reporting
 ## Updated: August 2026
@@ -53,32 +53,24 @@
 
 ### Search Generative AI Performance Reports
 
-**Launched June 3, 2026.** The first direct measurement of how a site appears inside Google's AI
-surfaces. Before this, AI visibility on Google could only be inferred from proxies — that era is over
-for Google (it continues for every other engine; see § GEO / AI Search Analytics).
-
-**Two reports**, one for Search and one for Discover, covering impressions in generative AI features:
-AI Overviews, AI Mode, and Discover's AI features.
+**Launched June 3, 2026; clicks and CTR from Dec 1; API from Dec 9, 2026.** Direct measurement inside
+AI Overviews, AI Mode and Discover's AI features, in two reports (Search, Discover).
 
 | Available | Not available |
 |---|---|
-| Impressions | Clicks |
-| Breakdown by page | CTR |
-| Breakdown by country | Queries / prompts |
-| Breakdown by device | Conversions |
-| Date range, hourly to monthly | Position |
+| Clicks, impressions, CTR | Queries / prompts |
+| Page, country, device, date | Position, conversions |
 
-**How to read it.** This is a *visibility* report, not a performance report. It answers "is my content
-being surfaced inside AI answers, and is that rising or falling" — it cannot answer "what is that
-worth". Pair it with GA4 for the downstream traffic question, and never present AI impressions as if
-they were sessions.
+**Pull it with the API** (`scope: "generativeAi"`, types `web`, `webMultimodal`, `discover`; data from
+May 18, 2026): `python scripts/gsc_query.py sc-domain:example.com --generative-ai --top-pages 20 --json`
+(`--dimension date`, `--search-type discover`). No rows = no data, not zero. No sign-in: read
+a CSV export with `scripts/gsc_ai_import.py`.
 
-> **⚠ No programmatic access.** These reports are **UI and manual CSV export only**. There is no
-> Search Console API endpoint, no BigQuery export, and no MCP that returns this data.
-> `searchanalytics.query`'s `type` field is **unchanged** — it still accepts only the pre-existing
-> search types and will never return AI Overviews or AI Mode impressions. Any workflow, dashboard, or
-> script claiming to pull AI impressions via the API is fabricating them. To use this data in an
-> audit, export the CSV by hand and ingest it with `scripts/gsc_ai_import.py`.
+**How to read it.** AI figures are a **subset** of the search type's totals, never extra traffic: do not
+add them to Performance figures. Compare a page's AI CTR with its ordinary CTR, and track the AI share of
+impressions. The Insights report's Generative AI card (rolling out from Dec 1; not in the API) groups AI
+queries into themes with an **impression share** band (0–20% … 80–100%, groups over 100 impressions):
+quote the band, never a point value.
 
 **Rollout is partial.** Availability is limited to a subset of properties — a UK tranche went first
 under CMA pressure — and Google has published no completion timeline. **If the reports are absent from
@@ -225,7 +217,9 @@ These ranges are for orientation. With Search Console access, judge a query agai
 
 | Update | Dates | Notes |
 |---|---|---|
-| **December 2026 core update** | Pre-announced Nov 24, 2026 | Scheduled for December, not released as of 2026-11-30. Google's notice names improvements to how its systems understand and rank relevant content, including for longer and more complex questions, and to personalized results. A pre-announcement moves no rankings: do not attribute a late-November change to it |
+| **January 2027 core update** | Pre-announced Dec 16, 2026; scheduled for January 2027 | Google's notice: improves how its systems evaluate content, including freshness, especially for longer, more complex questions. A pre-announcement moves no rankings |
+| **December 2026 spam update** | Dec 8–9, 2026 | Inside the December core update |
+| **December 2026 core update** | Dec 2 – Dec 18, 2026 | Pre-announced Nov 24 (the dashboard dates the entry from then); Google confirmed on Dec 16 that the rollout had begun Dec 2; complete Dec 18. Focus: understanding and ranking relevant content, longer and more complex questions, personalized results. Overlaps the spam update: pin a Dec 2–18 change on either only with page-level evidence |
 | **November 2026 core update** | Nov 10 – ~Nov 24, 2026 | Dashboard duration 13 days 20 hours. Global, all languages |
 | **September 2026 spam update** | Sep 24 – ~Oct 8, 2026 | Dashboard duration 13 days 16 hours |
 | **August 2026 spam update** | Aug 18–21, 2026 | Global, all languages |
@@ -237,9 +231,9 @@ These ranges are for orientation. With Search Console access, judge a query agai
 
 **Search Console data anomalies** (Google's [data anomalies](https://support.google.com/webmasters/answer/6211453) page): a logging error lowered impressions in the Generative AI performance report for **Nov 9–11, 2026**, and for **Aug 13–17, 2026** (later restored). These affect reporting only, not rankings: exclude those days before reading a trend from that report. Google advises waiting at least a week after an update completes before comparing Search Console data.
 
-**Where Google announces updates** ([How to stay informed on Google Search ranking updates](https://developers.google.com/search/docs/ranking/stay-informed), added November 24, 2026): pre-announcements, rollout starts and completions go on the Search Status Dashboard, which has an Atom/RSS feed. Google gives notice for significant ranking changes such as core updates and for policy changes that may require site changes. After an update, wait until it is marked complete plus at least one full week before judging Search Console data, then compare against a week before the rollout began, by search type.
+**Where Google announces updates** ([How to stay informed on Google Search ranking updates](https://developers.google.com/search/docs/ranking/stay-informed), added November 24, 2026): pre-announcements, rollout starts and completions go on the Search Status Dashboard, which has an Atom/RSS feed. Google gives notice for significant ranking changes such as core updates and for policy changes that may require site changes. After an update, wait until it is marked complete plus at least one full week before judging Search Console data, then compare against a week before the rollout began, by search type. December 2026 core update: read from Dec 25 at the earliest, and end the window before the January 2027 update starts.
 
-**Feedback on an update**: a verified owner can use Submit Feedback in Search Console with the update's hashtag (for example `#NovemberCoreUpdate2026`), the affected queries with country and language, example URLs and before-and-after data. Google reviews these in aggregate and makes no manual ranking change for a single URL, so present it to a client as a signal to Google, not as a recovery step.
+**Feedback on an update**: a verified owner can use Submit Feedback in Search Console with the update's hashtag (Google's format: `#December2026CoreUpdate`), the affected queries with country and language, example URLs and before-and-after data. Google reviews these in aggregate and makes no manual ranking change for a single URL, so present it to a client as a signal to Google, not as a recovery step.
 
 **Do not attribute a traffic change to an update that is not on the dashboard.** If a client reports a
 drop and no confirmed update covers the window, it is unconfirmed volatility or a site-side cause —
@@ -321,7 +315,7 @@ to site owners, so referral sessions and the proxies below are the only signals 
 
 | Metric | Tool | What It Indicates |
 |---|---|---|
-| **AI Overviews / AI Mode impressions** | GSC Generative AI report | **Direct measurement** on Google — impressions only, no clicks or queries |
+| **AI Overviews / AI Mode impressions and clicks** | `gsc_query.py --generative-ai` | **Direct**: clicks, impressions, CTR; no queries |
 | **AI assistant referral sessions** | GA4 via `ga4_report.py --ai-referrals` (sessionSource `chatgpt.com`, `perplexity.ai`, `claude.ai`, `gemini.google.com`, `copilot.microsoft.com` and others) | Clicks from AI answers that carried a referrer or `utm_source`. A floor, not a total |
 | **Direct traffic uplift** | GA4 | AI clicks that arrived with neither (app clicks, copied links) |
 | **Branded search impressions** | GSC | Brand visibility in AI-driven discovery |

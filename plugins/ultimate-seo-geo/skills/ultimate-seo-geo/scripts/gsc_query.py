@@ -17,6 +17,15 @@ Usage:
     python scripts/gsc_query.py https://example.com/ --top-pages 10 --json
     python scripts/gsc_query.py https://example.com/ --dimension country --json
     python scripts/gsc_query.py sc-domain:example.com --top-pages 10 --keep-fragments --json
+    python scripts/gsc_query.py sc-domain:example.com --generative-ai --top-pages 20 --json
+    python scripts/gsc_query.py sc-domain:example.com --generative-ai --search-type discover --dimension date --json
+
+--generative-ai sends scope=generativeAi (Search Analytics API, December 9, 2026): clicks,
+impressions and CTR from AI Overviews, AI Mode and Discover's AI features, matching the
+Search Console generative AI performance reports. Data starts May 18, 2026. There is no
+position and no query dimension; dimensions are page, country, device and date, for the
+web, webMultimodal and discover search types. A property with no AI impressions in the
+window returns no rows.
 
 Page rows are merged by page before they are returned. Search Console reports
 jump links and sitelinks as their own URLs (/guide#faq, /guide#pricing), so a
@@ -58,6 +67,18 @@ API_MAX_ROWS = 25000  # rowLimit ceiling of one Search Analytics request
 TOP_N_MAX_ROWS = 100_000
 GSC_API_BASE = "https://www.googleapis.com/webmasters/v3"
 
+SEARCH_TYPES = ["web", "image", "video", "news", "discover", "googleNews", "webMultimodal"]
+# scope=generativeAi (added to the API December 9, 2026). Google: "average position and
+# query-level breakdowns aren't included"; dimensions and filters match the reports.
+GENERATIVE_AI_SEARCH_TYPES = ("web", "webMultimodal", "discover")
+GENERATIVE_AI_DIMENSIONS = ("page", "country", "device", "date")
+GENERATIVE_AI_FROM = date(2026, 5, 18)
+GENERATIVE_AI_LIMIT = (
+    "Generative AI scope: clicks, impressions and CTR from AI Overviews, AI Mode and Discover's AI "
+    "features. No position and no queries. These are a subset of the same search type's totals, "
+    "not extra traffic: never add them to the ordinary figures."
+)
+
 INSTALL_MSG = (
     "Install the Google libraries once:\n"
     "  python3 scripts/google_auth.py setup"
@@ -93,17 +114,20 @@ def query_search_analytics(
     query_filter: str | None = None,
     row_limit: int = 1000,
     start_row: int = 0,
+    extra: dict | None = None,
 ) -> dict:
     """
     Query the GSC Search Analytics API.
 
     Returns raw API response dict with rows of clicks, impressions, ctr, position.
+    extra adds body fields such as type and scope.
     """
     body: dict = {
         "startDate": start_date,
         "endDate": end_date,
         "dimensions": dimensions,
         "rowLimit": min(row_limit, API_MAX_ROWS),
+        **(extra or {}),
     }
     if start_row:
         body["startRow"] = start_row
@@ -129,7 +153,8 @@ def query_search_analytics(
 
 
 def fetch_all_rows(service, site_url: str, start_date: str, end_date: str, dimensions: list[str],
-                   query_filter: str | None = None, max_rows: int | None = None) -> tuple[dict, bool]:
+                   query_filter: str | None = None, max_rows: int | None = None,
+                   extra: dict | None = None) -> tuple[dict, bool]:
     """Page through Search Analytics (startRow) until the rows run out or max_rows is reached.
 
     Returns ({"rows": [...]} or {"error": ...}, truncated).
@@ -139,7 +164,8 @@ def fetch_all_rows(service, site_url: str, start_date: str, end_date: str, dimen
     while len(rows) < max_rows:
         page_size = min(API_MAX_ROWS, max_rows - len(rows))
         raw = query_search_analytics(service, site_url, start_date, end_date, dimensions,
-                                     query_filter=query_filter, row_limit=page_size, start_row=len(rows))
+                                     query_filter=query_filter, row_limit=page_size, start_row=len(rows),
+                                     extra=extra)
         if "error" in raw:
             return raw, False
         batch = raw.get("rows", [])
@@ -173,7 +199,9 @@ def format_rows(raw_response: dict, dimensions: list[str]) -> list[dict]:
         entry["clicks"] = row.get("clicks", 0)
         entry["impressions"] = row.get("impressions", 0)
         entry["ctr"] = round(row.get("ctr", 0), 4)
-        entry["position"] = round(row.get("position", 0), 1)
+        # Generative AI and Discover rows carry no position: leave it out rather than report 0.
+        if "position" in row:
+            entry["position"] = round(row["position"], 1)
         result.append(entry)
     return result
 
@@ -193,6 +221,7 @@ def merge_page_rows(rows: list[dict], dimensions: list[str]) -> tuple[list[dict]
     stats = {"rows_in": len(rows), "rows_out": len(rows), "merged_rows": 0}
     if "page" not in dimensions:
         return rows, stats
+    has_position = any("position" in r for r in rows)
     others = [d for d in dimensions if d != "page"]
     slots: dict = {}
     for row in rows:
@@ -213,7 +242,8 @@ def merge_page_rows(rows: list[dict], dimensions: list[str]) -> tuple[list[dict]
         pos = slot.pop("_pos")
         impressions = slot["impressions"]
         slot["ctr"] = round(slot["clicks"] / impressions, 4) if impressions else 0.0
-        slot["position"] = round(pos / impressions, 1) if impressions else 0.0
+        if has_position:
+            slot["position"] = round(pos / impressions, 1) if impressions else 0.0
         if len(urls) > 1:
             slot["merged_urls"] = urls
         out.append(slot)
@@ -230,6 +260,8 @@ def print_human(result: dict) -> None:
 
     print(f"Search Console — {result['site_url']}")
     print(f"Date range: {result['start_date']} to {result['end_date']}")
+    scope = " (generative AI features only)" if result.get("scope") == "generativeAi" else ""
+    print(f"Search type: {result.get('search_type', 'web')}{scope}")
     for w in result.get("warnings") or []:
         print(f"Warning: {w['code']}: {w['message']}")
     print(f"Dimensions: {', '.join(result['dimensions'])}")
@@ -254,8 +286,8 @@ def print_human(result: dict) -> None:
         clicks = row.get("clicks", 0)
         impressions = row.get("impressions", 0)
         ctr = row.get("ctr", 0)
-        position = row.get("position", 0)
-        print(f"{dim_values:<50} {clicks:>6} {impressions:>6} {ctr:>6.1%} {position:>5.1f}")
+        position = f"{row['position']:>5.1f}" if "position" in row else f"{'-':>5}"
+        print(f"{dim_values:<50} {clicks:>6} {impressions:>6} {ctr:>6.1%} {position}")
 
     if len(rows) > 50:
         print(f"\n... and {len(rows) - 50} more rows (use --json for full data)")
@@ -326,6 +358,16 @@ def main():
         help="Max rows to return (default: 1000, API max: 25000)",
     )
     parser.add_argument(
+        "--search-type", choices=SEARCH_TYPES, default="web",
+        help="Search type to read (default: web). webMultimodal is Lens, Circle to Search and image uploads.",
+    )
+    parser.add_argument(
+        "--generative-ai", action="store_true",
+        help=("Only traffic from generative AI features (scope=generativeAi): AI Overviews and AI Mode "
+              "for web/webMultimodal, AI features in Discover for discover. Clicks, impressions and CTR; "
+              "no position or queries; data from 2026-05-18."),
+    )
+    parser.add_argument(
         "--keep-fragments", action="store_true",
         help="Return raw page rows; do not merge /page#fragment and other spellings of one page",
     )
@@ -350,6 +392,25 @@ def main():
     # the N with most impressions: the API returns rows in click order, so the top N by
     # impressions and a top page's fragment rows can sit far below the first N rows.
 
+    extra: dict = {}
+    if args.search_type != "web":
+        extra["type"] = args.search_type
+    if args.generative_ai:
+        problem = None
+        if args.search_type not in GENERATIVE_AI_SEARCH_TYPES:
+            problem = (f"--generative-ai works with --search-type {', '.join(GENERATIVE_AI_SEARCH_TYPES)}, "
+                       f"not {args.search_type}.")
+        elif dimension not in GENERATIVE_AI_DIMENSIONS:
+            problem = (f"--generative-ai has no {dimension} breakdown: Google keeps AI queries private. "
+                       f"Use --dimension {', '.join(GENERATIVE_AI_DIMENSIONS)}; for the themes behind AI "
+                       "impressions, read the Generative AI card in Search Console's Insights report.")
+        elif args.query:
+            problem = "--generative-ai cannot filter by query: the API returns no query data for this scope."
+        if problem:
+            print(json.dumps({"error": problem}) if args.json else f"Error: {problem}")
+            sys.exit(2)
+        extra["scope"] = "generativeAi"
+
     creds = _load_credentials()
     service = _build_service(creds)
     # Default end: the last settled day. A "final" read of a day Search Console has
@@ -357,10 +418,16 @@ def main():
     settled = settled_probe(service, args.site_url)
     end_day, warnings = resolve_end(settled, args.end_date)
     start, end = date_window(args.days, end_day.isoformat(), args.start_date)
+    if args.generative_ai and start < GENERATIVE_AI_FROM:
+        warnings = list(warnings) + [{
+            "code": "generative_ai_before_data_start",
+            "message": (f"Generative AI data starts {GENERATIVE_AI_FROM.isoformat()}; days before it read as zero, "
+                        "not as a rise from nothing."),
+        }]
 
     if top_n:
         raw, truncated = fetch_all_rows(service, args.site_url, start.isoformat(), end.isoformat(),
-                                        [dimension], query_filter=args.query)
+                                        [dimension], query_filter=args.query, extra=extra)
     else:
         raw = query_search_analytics(
             service=service,
@@ -370,6 +437,7 @@ def main():
             dimensions=[dimension],
             query_filter=args.query,
             row_limit=row_limit,
+            extra=extra,
         )
         truncated = None
 
@@ -388,10 +456,16 @@ def main():
     # Totals with the same window, filter and aggregation as the rows: the figures to quote,
     # and the denominator that says how much of the traffic the rows carry.
     filters = ([{"dimension": "query", "operator": "contains", "expression": args.query}] if args.query else None)
-    totals = fetch_totals(service, args.site_url, (start, end), "byPage" if dimension == "page" else "byProperty", filters)
+    totals = fetch_totals(service, args.site_url, (start, end), "byPage" if dimension == "page" else "byProperty",
+                          filters, extra=extra)
     if truncated is None:
         truncated = len(rows) >= min(row_limit, API_MAX_ROWS)
     limits = [PROPERTY_LIMIT]
+    if args.generative_ai:
+        limits.insert(0, GENERATIVE_AI_LIMIT)
+        if not rows:
+            limits.append("No rows: the property had no generative AI impressions in this window, or the "
+                          "report is not available for it yet. That is not the same as measured zero visibility.")
     normalization = {"applied": False}
     if dimension == "page" and not args.keep_fragments:
         rows, stats = merge_page_rows(rows, [dimension])
@@ -419,6 +493,8 @@ def main():
         "property_type": property_type(args.site_url),
         "start_date": start.isoformat(),
         "end_date": end.isoformat(),
+        "search_type": args.search_type,
+        "scope": "generativeAi" if args.generative_ai else "all",
         "dimensions": [dimension],
         "settled": settled,
         "warnings": warnings,
