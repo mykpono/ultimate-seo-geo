@@ -1,4 +1,4 @@
-<!-- Updated: 2026-12-16 | Review: 2027-03-01 -->
+<!-- Updated: 2026-12-18 | Review: 2027-03-01 -->
 
 # GEO / AEO Playbook: Queries, Prompts, Processes and Tactics
 ## Updated: December 2026
@@ -105,6 +105,32 @@ The measured version of this process, with the facts JSON, is in `ai-search-geo.
 4. Close the gaps the top pages share. A gap only one of them has is optional.
 5. Do not copy wording or structure wholesale, and do not add length for its own sake. § 10's on-page fix (query words in the title, H1 and opening) still comes first.
 
+### R4. Agentic Browsing check in Lighthouse (Reported; audit list checked against Lighthouse 13.9.0)
+
+Shows whether an AI agent can read and use a page, not whether it gets cited. Use it on the pages where an agent would act for a buyer: contact and demo forms, booking, pricing, checkout.
+
+1. Open the page in Chrome 150 or later → right-click → Inspect → Lighthouse tab.
+2. Under categories, tick **Agentic Browsing**, then **Analyze page load**. It takes about 5–10 seconds.
+3. Read the pass ratio (for example 4/7) and the failing audits:
+
+| Audit (13.9.0) | What fails it |
+|---|---|
+| `agent-accessibility-tree` | Any of 33 accessibility audits that matter to agents: `button-name`, `link-name`, `label`, `select-name`, `input-button-name`, `document-title`, valid ARIA roles, attributes and parent–child structure, `aria-hidden-focus`, `duplicate-id-aria`, `tabindex`, `autocomplete-valid` |
+| `webmcp-registered-tools` | Lists tools registered in HTML or JS; warns above 40 |
+| `webmcp-form-coverage` | Forms with no declarative WebMCP annotation |
+| `webmcp-schema-validity` | Errors in a tool's schema |
+| `cumulative-layout-shift` | Elements that move between the agent finding them and clicking them |
+| `llms-txt` | `/llms.txt` missing, served as HTML, returning 429, or not following llmstxt.org. A pass shows readiness only, not that any engine reads it |
+| `ard-schema` | No valid ARD v0.91 manifest. Lighthouse checks a `Link` header, then `<link>`, with `rel="ai-catalog"` or `rel="ard"`, then `/.well-known/ai-catalog.json` and `/.well-known/ard.json` |
+
+   Results can change between runs: WebMCP tools registered late in JavaScript can be missed.
+4. Fix the accessibility-tree failures first: unnamed buttons, links and form fields, broken ARIA. They help people using assistive technology too, so they are worth fixing whatever happens to agents.
+5. Fix layout shifts on the same templates.
+6. Treat WebMCP and the ARD manifest (`/.well-known/ai-catalog.json`) as optional experiments. The WebMCP audits need the origin trial, so without it they say nothing about the site.
+7. Run it on one page per template, not on every URL, and re-run after each fix.
+
+**Boundary:** none for the accessibility fixes. Do not report the pass ratio as a ranking or citation factor; Google calls the category experimental and unbenchmarked.
+
 ---
 
 ## Tactics
@@ -138,3 +164,4 @@ The measured version of this process, with the facts JSON, is in `ai-search-geo.
 | Q1–Q3, P1, R1, R2, T1, T2 | Rob Hallam, LinkedIn post "how to get onto every page ChatGPT cites" (practitioner method, no dataset) | December 2026 |
 | Q1 test notes | Run on a live Search Console property in this project | 2026-12-16 |
 | R3 | Daniel Agrici, LinkedIn post on a free SEO stack (practitioner method, no dataset) | December 2026 |
+| R4 | Chris Long, LinkedIn post "Advanced AEO Tip: Google Lighthouse's Agentic Browsing audit" (practitioner tip); audit list and requirements checked against Google's Lighthouse docs and the 13.9.0 source, not run here (sources: developer.chrome.com/docs/lighthouse/agentic-browsing, developer.chrome.com/blog/agent-ready-toolkit) | 2026-12-17 |

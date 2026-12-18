@@ -23,6 +23,20 @@ A GEO / AEO playbook. Minor per D-020: new guidance, no script or score changes.
   backlink sources next to CommonCrawl.
 - `keyword-strategy.md`: Google Trends named as the source for the Trend Direction factor.
 - `optional-extensions-mcp.md`: Jina Reader as a no-key way to read a public page as Markdown.
+- Playbook process R4: running Lighthouse's Agentic Browsing check on the templates an agent would
+  use (forms, booking, pricing, checkout), accessibility-tree fixes first, WebMCP and ARD as
+  optional experiments.
+
+### Changed
+- **`technical-checklist.md` → Lighthouse:** brought up to Lighthouse 13.9.0 (was 13.4.0). New
+  Agentic Browsing section listing the seven audits in the 13.9.0 source
+  (`agent-accessibility-tree`, three WebMCP audits, CLS, `llms-txt`, `ard-schema`), the Chrome 150
+  and origin-trial requirements, and how to report it (accessibility and CLS fixes now; WebMCP,
+  ARD and llms.txt as emerging, never as ranking factors). The per-audit table, with the 33
+  accessibility checks reused and where Lighthouse looks for an ARD manifest, is in playbook R4,
+  so the Technical route stays inside its context budget.
+- **WebMCP audit ids corrected:** `registered-webmcp-tools` → `webmcp-registered-tools`,
+  `forms-missing-declarative-webmcp` → `webmcp-form-coverage`.
 
 ## [1.36.0] - 2026-12-09
 
