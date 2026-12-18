@@ -52,8 +52,47 @@ Google Search releases from November and December 2026, part 1: what the skill h
   pre-announced (freshness, longer and more complex questions). The feedback hashtag example now
   uses Google's format, and the guide says when a post-update window can first be read.
 - **Listicle citation share** (`ai-search-geo.md`): the content-type share table is labelled as an
-  unsourced estimate, and a note records that Google's AI Overviews cite far fewer self-promotional
+  unsourced estimate, and the listicle row records that AI Overviews cite far fewer self-promotional
   vendor listicles (DataForSEO data, confirmed by Google's Rajan Patel, December 2026).
+
+## [1.37.2] - 2026-12-18
+
+A GEO / AEO playbook: new guidance, no script or score changes. Numbered 1.37.2 because
+1.37.0 (decision content) and 1.37.1 (live-audit fixes) shipped first.
+
+### Added
+- **`references/geo-aeo-playbook.md`**: one place for field methods around AI search, in five
+  sections (queries and regexes, prompts, processes, tactics, source log). Every entry is marked
+  `Tested` (run here, result noted) or `Reported` (a practitioner's claim, not to be presented as
+  fact). Entries near the spam-policy line (§ 19 rule 10c) carry a boundary note. First entries:
+  - Two Search Console query regexes for real buyer questions (queries of seven or more words;
+    queries that start with a question word), with notes from a live run. Queries of 12+ words
+    are read as agent searches, as `gsc_insights.py` already treats them.
+  - Bing Webmaster AI Performance queries, customer emails and competitor reviews as question
+    sources; five brand-check prompts.
+  - Processes: a citation map (questions → runs → cited pages by type → monthly re-run),
+    correcting what engines say about the brand, and a striking-distance page-gap comparison
+    against the top 3 ranking pages.
+  - The file is read on demand from §3 step 8, §7 and the sampling method in `ai-search-geo.md`,
+    so the GEO route stays inside its context budget.
+- `link-building.md`: Bing Webmaster Tools Backlinks and the Ahrefs free backlink checker as free
+  backlink sources next to CommonCrawl.
+- `keyword-strategy.md`: Google Trends named as the source for the Trend Direction factor.
+- `optional-extensions-mcp.md`: Jina Reader as a no-key way to read a public page as Markdown.
+- Playbook process R4: running Lighthouse's Agentic Browsing check on the templates an agent would
+  use (forms, booking, pricing, checkout), accessibility-tree fixes first, WebMCP and ARD as
+  optional experiments.
+
+### Changed
+- **`technical-checklist.md` → Lighthouse:** brought up to Lighthouse 13.9.0 (was 13.4.0). New
+  Agentic Browsing section listing the seven audits in the 13.9.0 source
+  (`agent-accessibility-tree`, three WebMCP audits, CLS, `llms-txt`, `ard-schema`), the Chrome 150
+  and origin-trial requirements, and how to report it (accessibility and CLS fixes now; WebMCP,
+  ARD and llms.txt as emerging, never as ranking factors). The per-audit table, with the 33
+  accessibility checks reused and where Lighthouse looks for an ARD manifest, is in playbook R4,
+  so the Technical route stays inside its context budget.
+- **WebMCP audit ids corrected:** `registered-webmcp-tools` → `webmcp-registered-tools`,
+  `forms-missing-declarative-webmcp` → `webmcp-form-coverage`.
 
 ## [1.37.1] - 2026-12-16
 
