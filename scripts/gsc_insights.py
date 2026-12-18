@@ -72,6 +72,13 @@ import sys
 from datetime import date, timedelta
 from urllib.parse import urlparse
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import gsc_events  # noqa: E402  dated ranking updates and measurement changes
+
+# Event scopes that move the property's total daily clicks and impressions (the change-point series).
+TOTAL_SERIES_SCOPES = ("all", "desktop")
+EVENT_WINDOW_DAYS = 3
+
 API_PAGE_SIZE = 25000
 DEFAULT_MAX_ROWS = 100000
 
@@ -1100,6 +1107,7 @@ def traffic_change_points(daily: dict | None) -> dict:
     end = date.fromisoformat((daily.get("window") or [None, max(by_day)])[1])
     days = [(start + timedelta(days=k)).isoformat() for k in range((end - start).days + 1)]
     out = {"criteria": "level shifts of 5+ noise units and 10%+, at least 14 days on each side; ramps are not steps",
+           "events": f"known_events: Google updates and measurement changes within {EVENT_WINDOW_DAYS} days (gsc_events.py, checked {gsc_events.CHECKED})",
            "series": {"start": days[0], "end": days[-1], "days": len(days)}, "items": []}
     for metric in ("clicks", "impressions"):
         values = [float((by_day.get(d) or {}).get(metric, 0)) for d in days]
@@ -1111,7 +1119,9 @@ def traffic_change_points(daily: dict | None) -> dict:
                 "direction": "drop" if p["after_mean"] < p["before_mean"] else "rise",
                 "before": {"from": days[p["segment_before"][0]], "to": days[p["segment_before"][1]], "daily_mean": p["before_mean"]},
                 "after": {"from": days[p["segment_after"][0]], "to": days[p["segment_after"][1]], "daily_mean": p["after_mean"]},
-                "rel_change_pct": p["rel_change_pct"], "score": p["score"]})
+                "rel_change_pct": p["rel_change_pct"], "score": p["score"],
+                "known_events": [gsc_events.brief(e) for e in gsc_events.events_near(days[p["index"]], EVENT_WINDOW_DAYS)
+                                 if e["scope"] in TOTAL_SERIES_SCOPES]})
     out["items"].sort(key=lambda i: (i["metric"] != "clicks", i["date"]))
     out["count"] = len(out["items"])
     return out
@@ -1158,6 +1168,12 @@ def branded_split(block: dict | None) -> dict:
             before, now = out["previous"][name]["clicks"], out["current"][name]["clicks"]
             out["change"][name] = {"clicks_before": before, "clicks_now": now,
                                    "clicks_pct": round((now - before) / before, 4) if before else None}
+        prev_w, cur_w = out["previous"].get("window"), out["current"].get("window")
+        if prev_w and cur_w and gsc_events.straddles("branded-reclassification-2026-12", prev_w, cur_w):
+            ev = next(e for e in gsc_events.EVENTS if e["id"] == "branded-reclassification-2026-12")
+            out["comparable"] = False
+            out["note"] = (f"The windows straddle {ev['start']}, when Google changed its branded classification "
+                           "(data anomalies page): part of any branded fall is reclassification, not lost demand.")
     return out
 
 
@@ -1344,16 +1360,30 @@ def build_issues(results: dict, window_text: str) -> list:
     if drops:
         last = drops[-1]
         pct = last["rel_change_pct"]
+        events = last.get("known_events") or []
+        logged = [e for e in events if e["kind"] == "measurement" and e["source"] == "google" and "clicks" in e["metrics"]]
+        updates = [e for e in events if e["kind"] == "ranking"]
+        leads = [e for e in events if e["source"] == "reported" and "clicks" in e["metrics"]]
+        fix = ("Check what shipped or changed in the week before the date (releases, redirects, robots.txt, templates, "
+               "a Google update, a holiday), then compare page clicks before and after it to find the pages that fell.")
+        if updates:
+            fix = (f"The date falls in {updates[0]['what']} ({updates[0]['start']} to {updates[0]['end']}): wait until a week after "
+                   "it completes, then compare page clicks before and after to see which pages fell. " + fix)
+        if logged:
+            fix = (f"Google logged a measurement change here ({logged[0]['what']}). Confirm the drop is not that, against GA4 "
+                   "organic sessions for the same days, before looking for a cause on the site.")
+        if leads:
+            fix += " Also check: " + " ".join(e["what"] for e in leads)
         issues.append({
-            "code": "traffic_level_drop", "severity": "medium" if pct is not None and pct <= -20 else "low",
-            "kind": "defect", "lane": "Assisted",
+            "code": "traffic_level_drop", "severity": "low" if logged else ("medium" if pct is not None and pct <= -20 else "low"),
+            "kind": "measurement" if logged else "defect", "lane": "Assisted",
             "finding": (f"Daily clicks moved to a lower level on {last['date']}: {last['before']['daily_mean']} -> "
                         f"{last['after']['daily_mean']} a day" + (f" ({pct}%)" if pct is not None else "") + "."),
             "evidence": "; ".join(f"{i['date']}: {i['before']['daily_mean']} -> {i['after']['daily_mean']} clicks/day (score {i['score']})"
-                                  for i in drops[-3:]),
+                                  for i in drops[-3:])
+                        + ("; known events near the date: " + "; ".join(f"{e['what']} [{e['source']}]" for e in events) if events else ""),
             "impact": "A step change, not noise or a slow trend: something changed on or just before that date.",
-            "fix": ("Check what shipped or changed in the week before the date (releases, redirects, robots.txt, templates, "
-                    "a Google update, a holiday), then compare page clicks before and after it to find the pages that fell."),
+            "fix": fix,
             "confidence": "Likely",
             "falsifiability": "Wrong if the drop matches a holiday or seasonal dip that recurs on the same dates last year.",
             "leading_indicator": "Daily clicks over the next 14 days against the after-level.",
@@ -1372,7 +1402,7 @@ def build_issues(results: dict, window_text: str) -> list:
             "impact": "Non-branded search is the traffic that finds the site without knowing the name; a fall there is lost reach, not brand demand.",
             "fix": ("Run decay and striking distance on the non-branded queries, and check whether one topic or page group "
                     "accounts for most of the loss before changing pages."),
-            "confidence": "Confirmed",
+            "confidence": "Possible" if br.get("comparable") is False else "Confirmed",
             "falsifiability": "Wrong if the previous window held a one-off spike (check topic_spikes) or a seasonal peak.",
             "leading_indicator": "Non-branded clicks per window in Search Console's Performance report with the branded filter.",
             "urls": [],
@@ -1571,12 +1601,16 @@ def print_human(result: dict) -> None:
                 pct = f"{i['rel_change_pct']:+}%" if i["rel_change_pct"] is not None else "from zero"
                 print(f"  {i['date']}  {i['metric']:<11} {i['direction']:<4} {i['before']['daily_mean']:>9} -> "
                       f"{i['after']['daily_mean']:>9} a day  {pct}  score {i['score']}")
+                for e in i.get("known_events") or []:
+                    print(f"      near: {e['what']} [{e['source']}]")
     br = result.get("branded")
     if br:
         if br.get("status") == "not measured":
             print(f"\nBranded split: not measured — {br['reason']}")
         else:
             print("\nBranded split (Google's classification):")
+            if br.get("note"):
+                print(f"  Not comparable: {br['note']}")
             for name in ("branded", "non_branded"):
                 m = br["current"][name]
                 share = f"  {m['clicks_share']:.0%} of clicks" if m.get("clicks_share") is not None else ""

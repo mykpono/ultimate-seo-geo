@@ -29,6 +29,7 @@ Each major automated check has a **script** you can run alone (usually with `--j
 | Preferred sources opt-in (publishers) | §3 | `preferred_sources_checker.py` | `python scripts/preferred_sources_checker.py URL --json` |
 | GSC generative-AI clicks, impressions, CTR (Tier 1 API) | §10 | `gsc_query.py` | `python scripts/gsc_query.py sc-domain:example.com --generative-ai --top-pages 20 --json` (`--search-type discover` for Discover AI; page, country, device, date only) |
 | GSC generative-AI report from a CSV export (no sign-in) | §10 | `gsc_ai_import.py` | `python scripts/gsc_ai_import.py export.csv --json` |
+| Known Google updates and Search Console measurement events (dated) | §10 | `gsc_events.py` | `python scripts/gsc_events.py --near 2026-12-06 --json` (read before blaming a site for a step) |
 | Broken links and images (single page) | §9 | `broken_links.py` | `python scripts/broken_links.py URL --json` |
 | Broken links (site-wide) | §9, §11 | `broken_links.py` | `python scripts/broken_links.py URL --crawl --depth 2 --json` |
 | Site-wide redirects from the site's own links (hops, loops, error endings; ranked by linking pages, nav links flagged) | §11, §20 | `redirect_checker.py` | `python scripts/redirect_checker.py --graph site_graph.json --json` (`--max-checks N`) |
@@ -79,6 +80,7 @@ Each major automated check has a **script** you can run alone (usually with `--j
 | GSC URL inspection export (Tier 1) | §10 | `gsc_export.py` | `python scripts/gsc_export.py --property SITE --sitemap-url URL` |
 | GSC generative-AI clicks, impressions, CTR (Tier 1 API) | §10 | `gsc_query.py` | `python scripts/gsc_query.py sc-domain:example.com --generative-ai --top-pages 20 --json` (`--search-type discover` for Discover AI; page, country, device, date only) |
 | GSC generative-AI report from a CSV export (no sign-in) | §10 | `gsc_ai_import.py` | `python scripts/gsc_ai_import.py export.csv --json` |
+| Known Google updates and Search Console measurement events (dated) | §10 | `gsc_events.py` | `python scripts/gsc_events.py --near 2026-12-06 --json` (read before blaming a site for a step) |
 | GA4 conversion audit: test hosts, bursts, repeats, tracking steps, (not set) landing (Tier 2) | §10 | `ga4_audit.py` | `python scripts/ga4_audit.py --property 123456789 --event generate_lead --production-host example.com --save-monthly ga4-monthly.csv --json` (`--save-rows`/`--replay` without credentials) |
 | Conversions on two rulers: GA4 events vs clean CRM people | §10 | `conversion_reconcile.py` | `python scripts/conversion_reconcile.py --crm submissions.csv --ga4 ga4-monthly.csv --production-host example.com --compare 2025-06:2025-08,2026-06:2026-08 --json` |
 | GA4 organic reporting (Tier 2) | §10 | `ga4_report.py` | `python scripts/ga4_report.py --property 123456789 --organic-only --json` |

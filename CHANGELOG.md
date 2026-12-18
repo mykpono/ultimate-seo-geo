@@ -1,5 +1,31 @@
 # Changelog
 
+## [1.39.0] - 2026-12-18
+
+Google Search releases from November and December 2026, part 2: dated events that move Search
+Console numbers without moving rankings.
+
+### Added
+- **`gsc_events.py`**: one dated list of Google ranking updates (Search Status Dashboard) and
+  Search Console measurement changes (data anomalies page and tested reports), each with the
+  slice it touches, the metrics it moves, and whether Google confirmed it. `--near DATE` lists
+  what could explain a step. Entries include the December 5, 2026 branded reclassification, the
+  generative AI and Discover logging errors, the FAQ rich result retirement, the impressions
+  logging fix, the December 16, 2026 desktop sign-in cap (reported, not Google-confirmed) and
+  bot clicks counted from about October 31, 2026 (reported).
+- **`gsc_insights.py --change-points`** attaches the events within 3 days of each step
+  (`known_events`), only those that touch total traffic. A measurement change counts near its
+  start or end, not every day of a long logging error.
+
+### Changed
+- **Clicks-drop finding:** a step on a Google-logged measurement change that touched clicks
+  becomes a low-severity measurement finding (check GA4 for the same days first); a step inside
+  a ranking update says so and when to compare; reported events are listed as leads.
+- **Branded split:** windows that straddle December 5, 2026 are marked not comparable, and the
+  non-branded decline finding drops to "Possible" confidence.
+- `analytics-reporting.md` and procedure 10 point to the events list; the rank-tracking notes say
+  desktop positions past 30 are missing data from December 16, 2026.
+
 ## [1.38.0] - 2026-12-18
 
 Google Search releases from November and December 2026, part 1: what the skill had wrong.

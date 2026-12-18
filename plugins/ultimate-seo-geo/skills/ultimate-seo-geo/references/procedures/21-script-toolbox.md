@@ -270,6 +270,9 @@ python scripts/gsc_query.py sc-domain:example.com --generative-ai --top-pages 20
 # Same data from a CSV exported in Search Console, when there is no API sign-in
 python scripts/gsc_ai_import.py ai-performance-export.csv --json
 
+# Google updates and Search Console measurement events near a date (a step there may not be the site)
+python scripts/gsc_events.py --near 2026-12-06 --json
+
 # Regression: score a transcript against eval fixtures
 python scripts/score_eval_transcript.py --all-fixtures
 ```

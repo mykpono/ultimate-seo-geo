@@ -182,7 +182,7 @@ These ranges are for orientation. With Search Console access, judge a query agai
   2. **Mid-tail targets** (your primary SEO focus) — track weekly
   3. **Long-tail / conversational** — track for AI Overviews triggers
 
-- Always track **mobile and desktop separately** — can differ by 3-5 positions
+- Always track **mobile and desktop separately** — can differ by 3-5 positions. Desktop trackers lose positions past 30 from Dec 16, 2026: missing data, not a loss
 - Set **location-specific** tracking for local businesses
 - Track **SERP features**: featured snippet, AI Overview, image pack, video, PAA — not just blue link positions
 
@@ -213,13 +213,13 @@ These ranges are for orientation. With Search Console access, judge a query agai
 | **AI-answer manipulation** | Loss concentrated after a spam update, on pages or campaigns built to capture AI citations | Since May 15, 2026 Google's spam policy covers *"attempting to manipulate generative AI responses in Google Search."* Audit for bought or placed citations, recommendation-poisoning listicles, and coordinated posting aimed at citation capture. See § 19 rule 10c |
 | **SERP feature shift** | Impressions stable, clicks fall | AI Overview or featured snippet now present — optimize for these; confirm against the GSC Generative AI report rather than inferring |
 
-**Recent update history** (verify current state at the [Search Status Dashboard](https://status.search.google.com/summary), which is authoritative — third-party trackers routinely report updates Google never confirmed):
+**Recent update history** (verify current state at the [Search Status Dashboard](https://status.search.google.com/summary), authoritative; trackers report updates Google never confirmed):
 
 | Update | Dates | Notes |
 |---|---|---|
 | **January 2027 core update** | Pre-announced Dec 16, 2026; scheduled for January 2027 | Google's notice: improves how its systems evaluate content, including freshness, especially for longer, more complex questions. A pre-announcement moves no rankings |
 | **December 2026 spam update** | Dec 8–9, 2026 | Inside the December core update |
-| **December 2026 core update** | Dec 2 – Dec 18, 2026 | Pre-announced Nov 24 (the dashboard dates the entry from then); Google confirmed on Dec 16 that the rollout had begun Dec 2; complete Dec 18. Focus: understanding and ranking relevant content, longer and more complex questions, personalized results. Overlaps the spam update: pin a Dec 2–18 change on either only with page-level evidence |
+| **December 2026 core update** | Dec 2 – Dec 18, 2026 | Pre-announced Nov 24 (the dashboard's date); Google confirmed on Dec 16 that the rollout had begun Dec 2; complete Dec 18. Focus: understanding and ranking relevant content, longer and more complex questions, personalized results. Overlaps the spam update: pin a Dec 2–18 change on either only with page-level evidence |
 | **November 2026 core update** | Nov 10 – ~Nov 24, 2026 | Dashboard duration 13 days 20 hours. Global, all languages |
 | **September 2026 spam update** | Sep 24 – ~Oct 8, 2026 | Dashboard duration 13 days 16 hours |
 | **August 2026 spam update** | Aug 18–21, 2026 | Global, all languages |
@@ -229,7 +229,7 @@ These ranges are for orientation. With Search Console access, judge a query agai
 | **March 2026 spam update** | Mar 24, 2026 | |
 | **February 2026 Discover update** | Feb 5–27, 2026 | |
 
-**Search Console data anomalies** (Google's [data anomalies](https://support.google.com/webmasters/answer/6211453) page): a logging error lowered impressions in the Generative AI performance report for **Nov 9–11, 2026**, and for **Aug 13–17, 2026** (later restored). These affect reporting only, not rankings: exclude those days before reading a trend from that report. Google advises waiting at least a week after an update completes before comparing Search Console data.
+**Measurement events** (`python scripts/gsc_events.py`, from Google's data anomalies page and tested reports): Search Console steps that are not ranking changes. Branded reclassification **Dec 5, 2026** (branded before/after not comparable); desktop sign-in cap **Dec 16, 2026** (mobile is the control); bot clicks reported from **Oct 31, 2026** (compare GA4 per page). `--change-points` attaches events within 3 days.
 
 **Where Google announces updates** ([How to stay informed on Google Search ranking updates](https://developers.google.com/search/docs/ranking/stay-informed), added November 24, 2026): pre-announcements, rollout starts and completions go on the Search Status Dashboard, which has an Atom/RSS feed. Google gives notice for significant ranking changes such as core updates and for policy changes that may require site changes. After an update, wait until it is marked complete plus at least one full week before judging Search Console data, then compare against a week before the rollout began, by search type. December 2026 core update: read from Dec 25 at the earliest, and end the window before the January 2027 update starts.
 
