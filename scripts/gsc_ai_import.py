@@ -2,24 +2,25 @@
 """
 Ingest a hand-exported Search Console "Search Generative AI" performance CSV.
 
-WHY THIS SCRIPT EXISTS
-----------------------
-Search Console's Search Generative AI performance reports (launched June 3, 2026)
-show impressions inside AI Overviews, AI Mode and Discover's AI features. That data
-is **not available programmatically**: there is no Search Console API endpoint, no
-BigQuery export, and `searchanalytics.query`'s `type` field is unchanged and will
-never return it. `gsc_query.py` therefore cannot fetch it and must not pretend to.
+PREFER THE API
+--------------
+Since December 9, 2026 the Search Analytics API returns this data directly:
 
-The only supported path is the one this script implements: the user exports the CSV
-from the Search Console UI, and this script normalises it into the same flat row
-shape `gsc_query.py:format_rows()` produces, so it can flow into a report.
+    python scripts/gsc_query.py sc-domain:example.com --generative-ai --top-pages 20 --json
+
+Use this script when the API is not an option: no Search Console sign-in on this
+machine, or a CSV the user already exported from the Search Console interface. It
+normalises the export into the same flat row shape `gsc_query.py:format_rows()`
+produces, so it can flow into a report.
 
 WHAT THE DATA CONTAINS
 ----------------------
-Impressions only, broken down by page, country, device and date. There are **no**
-clicks, no CTR, no position and no query/prompt data. This script does not
-synthesise those fields -- a row that has no clicks reports no clicks. Any output
-claiming AI clicks or AI CTR is fabricated.
+The Search Generative AI performance reports (launched June 3, 2026) cover AI
+Overviews, AI Mode and Discover's AI features, by page, country, device and date.
+Impressions from the start; clicks and CTR since December 1, 2026, so exports made
+before then have an impressions column only. There is no position and no query
+data in any export. This script never derives a missing metric: an export without
+a clicks column reports no clicks, and CTR is computed only from a clicks column.
 
 Usage:
     python gsc_ai_import.py exported-ai-performance.csv
@@ -51,10 +52,14 @@ DIMENSION_ALIASES = {
 }
 
 IMPRESSION_ALIASES = {"impressions", "impression", "total impressions"}
+# In the reports since December 1, 2026. CTR is recomputed from clicks and impressions
+# rather than parsed: the export formats it per locale ("3.4%", "3,4 %").
+CLICK_ALIASES = {"clicks", "click", "total clicks"}
+CTR_ALIASES = {"ctr", "average ctr"}
 
 # Fields the report does not contain. If a CSV somehow carries them, they are not
 # generative-AI metrics and must not be presented as such.
-UNSUPPORTED_METRICS = {"clicks", "ctr", "position", "average position", "total clicks"}
+UNSUPPORTED_METRICS = {"position", "average position"}
 
 
 def _normalise_header(name: str) -> str:
@@ -110,6 +115,7 @@ def import_ai_csv(path: str) -> dict:
 
     dimension_cols: list[tuple[int, str]] = []
     impression_col: int | None = None
+    click_col: int | None = None
     ignored: list[str] = []
 
     for i, h in enumerate(headers):
@@ -117,6 +123,10 @@ def import_ai_csv(path: str) -> dict:
             dimension_cols.append((i, DIMENSION_ALIASES[h]))
         elif h in IMPRESSION_ALIASES:
             impression_col = i
+        elif h in CLICK_ALIASES:
+            click_col = i
+        elif h in CTR_ALIASES:
+            continue  # recomputed from clicks and impressions
         elif h in UNSUPPORTED_METRICS:
             ignored.append(h)
 
@@ -152,24 +162,39 @@ def import_ai_csv(path: str) -> dict:
             unparseable.append({"line": line_no, "value": raw, **entry})
             continue
         entry["impressions"] = impressions
+        if click_col is not None:
+            clicks = _parse_impressions(record[click_col] if click_col < len(record) else "")
+            if clicks is None:
+                unparseable.append({"line": line_no, "value": record[click_col], "column": "clicks", **entry})
+                continue
+            entry["clicks"] = clicks
+            entry["ctr"] = round(clicks / impressions, 4) if impressions else 0.0
         rows.append(entry)
 
-    return {
+    has_clicks = click_col is not None
+    total_impressions = sum(r["impressions"] for r in rows)
+    result = {
         "source_file": str(csv_path),
         "surface": "google_generative_ai",
         "dimensions": dimensions,
         "rows": rows,
-        "total_impressions": sum(r["impressions"] for r in rows),
+        "total_impressions": total_impressions,
         "row_count": len(rows),
         "ignored_columns": ignored,
         "unparseable_impressions": {"count": len(unparseable), "rows": unparseable[:20]},
-        "metrics_unavailable": ["clicks", "ctr", "position", "queries"],
+        "metrics_unavailable": (["position", "queries"] if has_clicks else ["clicks", "ctr", "position", "queries"]),
         "note": (
-            "Impressions only. Search Console's generative AI reports provide no clicks, CTR, "
-            "position or query data, and expose no API or BigQuery export. Do not derive or "
-            "estimate those metrics from this data."
+            ("Clicks, impressions and CTR from generative AI features. " if has_clicks else
+             "Impressions only: this export has no clicks column (exports made before December 1, 2026 "
+             "had none). Re-export, or use gsc_query.py --generative-ai, for clicks and CTR. ")
+            + "The reports carry no position or query data; do not derive or estimate them. "
+            "For the themes behind AI impressions, read the Generative AI card in Search Console's Insights report."
         ),
     }
+    if has_clicks:
+        result["total_clicks"] = sum(r["clicks"] for r in rows)
+        result["ctr"] = round(result["total_clicks"] / total_impressions, 4) if total_impressions else 0.0
+    return result
 
 
 def print_human(result: dict, top: int) -> None:
@@ -196,16 +221,23 @@ def print_human(result: dict, top: int) -> None:
     dims = result["dimensions"]
     ranked = sorted(rows, key=lambda r: r["impressions"], reverse=True)
 
-    print(f"{'  '.join(d.upper() for d in dims):<52} {'Impressions':>12}")
-    print("-" * 70)
+    has_clicks = "total_clicks" in result
+    head = f"{'Clicks':>8} {'Impressions':>12} {'CTR':>6}" if has_clicks else f"{'Impressions':>12}"
+    print(f"{'  '.join(d.upper() for d in dims):<52} {head}")
+    print("-" * 80)
     for row in ranked[:top]:
         dim_values = "  ".join(str(row.get(d, ""))[:25] for d in dims)
-        print(f"{dim_values:<52} {row['impressions']:>12,}")
+        if has_clicks:
+            print(f"{dim_values:<52} {row['clicks']:>8,} {row['impressions']:>12,} {row['ctr']:>6.1%}")
+        else:
+            print(f"{dim_values:<52} {row['impressions']:>12,}")
 
     if len(ranked) > top:
         print(f"\n... and {len(ranked) - top:,} more rows (use --json for full data)")
 
     print(f"\nTotal impressions: {result['total_impressions']:,} across {result['row_count']:,} rows")
+    if has_clicks:
+        print(f"Total clicks: {result['total_clicks']:,} ({result['ctr']:.1%} CTR)")
 
     if result["ignored_columns"]:
         print(
@@ -213,18 +245,14 @@ def print_human(result: dict, top: int) -> None:
             "generative-AI metrics and were not imported."
         )
 
-    print(
-        "\nNote: impressions only. The generative AI reports carry no clicks, CTR, position or"
-        "\nquery data, and no API or BigQuery export exists. Do not estimate those metrics from"
-        "\nthis data — pair it with GA4 for the downstream traffic question instead."
-    )
+    print(f"\nNote: {result['note']}")
 
 
 def main():
     parser = argparse.ArgumentParser(
         description=(
             "Import a hand-exported Search Console Search Generative AI performance CSV. "
-            "This data has no API; manual export is the only path."
+            "With a Search Console sign-in, prefer: gsc_query.py SITE --generative-ai"
         )
     )
     parser.add_argument("csv_path", help="Path to the CSV exported from Search Console")

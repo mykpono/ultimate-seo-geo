@@ -33,7 +33,7 @@ Google's [Optimizing your website for generative AI features on Google Search](h
 - **Eligibility:** the page must be indexed and eligible to show a snippet, and the guide says the site must be included in the "Search generative AI features" setting in Search Console. Indexing and serving are not guaranteed.
 - **What it asks for:** non-commodity content (a distinct point of view, first-hand experience, expert takes), crawlable and indexable pages, semantic HTML, sound JavaScript SEO, less duplicate content, supporting images and video, Merchant Center feeds for retailers and a Business Profile for local businesses.
 - **What it warns against:** inauthentic "mentions" across the web, tools that promise ranking success or claim internal Google metrics, and pages made at scale for fan-out queries (scaled content abuse; see § 19 rule 10c).
-- **Measurement:** the Search Console Generative AI performance report (AI features in Search and Discover). It has no API; see `references/analytics-reporting.md`.
+- **Measurement:** the Search Console Generative AI performance report (AI features in Search and Discover): clicks, impressions, CTR via `gsc_query.py --generative-ai`; see `references/analytics-reporting.md`.
 
 When a third-party claim about Google AI features conflicts with this page, the page wins.
 
@@ -607,19 +607,19 @@ Empirical data from Princeton's Generative Engine Optimization study on specific
 
 ## Content Type Citation Share
 
-Which content types get cited most by AI systems:
+Which content types get cited most by AI systems. Rough, unsourced.
 
 | Content Type | Citation Share | Why AI Cites It |
 |---|---|---|
 | **Comparison articles** | ~33% | Structured, balanced, high-intent queries |
 | **Definitive guides** | ~15% | Comprehensive, authoritative single source |
 | **Original research/data** | ~12% | Unique, citable statistics unavailable elsewhere |
-| **Best-of / listicles** | ~10% | Clear structure, entity-rich, commercial intent |
+| **Best-of / listicles** | ~10%, falling | Self-ranking vendor lists lost citations, Dec 2026 (§ 19 rule 10c) |
 | **Product pages** | ~10% | Specific details AI can extract and attribute |
 | **How-to guides** | ~8% | Step-by-step structure matches procedural queries |
 | **Opinion / analysis** | ~10% | Expert perspective, quotable conclusions |
 
-**Implication**: If you only create one new content type for GEO, create a comparison article — they receive 1/3 of all AI citations.
+**Implication**: If you create only one new GEO content type, make it a fair comparison article.
 
 ---
 

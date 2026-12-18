@@ -1,5 +1,34 @@
 # Changelog
 
+## [1.38.0] - 2026-12-18
+
+Google Search releases from November and December 2026, part 1: what the skill had wrong.
+
+### Added
+- **`gsc_query.py --generative-ai`** reads clicks, impressions and CTR from AI Overviews, AI Mode
+  and Discover's AI features through the Search Analytics API (`scope=generativeAi`, added by
+  Google on December 9, 2026; data from May 18, 2026). It refuses what the API does not return
+  (a query breakdown, a query filter, search types other than web, webMultimodal and discover),
+  warns when the window starts before May 18, 2026, reports no position for these rows, and says
+  that no rows means no data, not zero visibility. Totals use the same scope.
+- **`gsc_query.py --search-type`** (web, image, video, news, discover, googleNews, webMultimodal).
+
+### Fixed
+- **The skill said Search Console's generative AI data had no API and called any API figure
+  fabricated.** Since December 1, 2026 the reports carry clicks and CTR, and since December 9 the
+  API serves them. `gsc_ai_import.py` (now the fallback for a CSV export without a sign-in) reads
+  the clicks column, recomputes CTR, and says when an export predates clicks.
+  `analytics-reporting.md`, `ai-search-geo.md`, procedure 21 and the script matrix are rewritten to
+  match, with the Insights report's AI query groups and impression share bands.
+- **Ranking update history** (`analytics-reporting.md`, `technical-checklist.md`): the December
+  2026 core update ran December 2 to 18 (Google confirmed the start only on December 16), the
+  December 2026 spam update ran December 8 to 9 inside it, and the January 2027 core update is
+  pre-announced (freshness, longer and more complex questions). The feedback hashtag example now
+  uses Google's format, and the guide says when a post-update window can first be read.
+- **Listicle citation share** (`ai-search-geo.md`): the content-type share table is labelled as an
+  unsourced estimate, and the listicle row records that AI Overviews cite far fewer self-promotional
+  vendor listicles (DataForSEO data, confirmed by Google's Rajan Patel, December 2026).
+
 ## [1.37.2] - 2026-12-18
 
 A GEO / AEO playbook: new guidance, no script or score changes. Numbered 1.37.2 because
