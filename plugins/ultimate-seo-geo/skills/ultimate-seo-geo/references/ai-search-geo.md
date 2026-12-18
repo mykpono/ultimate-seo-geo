@@ -640,7 +640,7 @@ Track whether AI systems are citing your content:
 
 A single check that shows a competitor and not the site proves nothing either way. Measure citation as a rate over repeated runs, with a margin of error.
 
-1. **Fix a prompt set** of 10–30 prompts, written the way users ask (category, comparison, problem and brand intents), not bare keywords. Keep it unchanged between measurements.
+1. **Fix a prompt set** of 10–30 prompts, written the way users ask (category, comparison, problem and brand intents), not bare keywords. Build it from real buyer questions and the five brand-check prompts: `references/geo-aeo-playbook.md` (Q1–Q3, P1). Keep it unchanged between measurements.
 2. **Pick the engines** the audience uses (ChatGPT with search, Perplexity, Google AI Mode / AI Overviews, Copilot, Claude), and note location and search mode.
 3. **Run each prompt at least 5 times per engine**, each in a fresh session (logged out or history off).
 4. **Record every run**:

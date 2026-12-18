@@ -8,6 +8,7 @@
 |-----------|----------------|-------------------|
 | **Firecrawl** | JavaScript-rendered crawling (full-site / dynamic pages) | Vendor plan (e.g. monthly credits) |
 | **DataForSEO** | Live SERP, keywords, backlinks, on-page/Lighthouse via MCP | Trial credits |
+| **Jina Reader** | A public page as clean Markdown, without navigation or ads: fetch `https://r.jina.ai/<page URL>`. For reading competitor pages; audits still use the skill's own fetch scripts, which keep the HTML | Works with no API key at a low rate limit. The URL goes to a third party, so public pages only |
 
 When MCP tools from DataForSEO are available, use them per `references/procedures/21-script-toolbox.md` (DataForSEO MCP table) and `references/ai-search-geo.md` (GEO visibility checks).
 

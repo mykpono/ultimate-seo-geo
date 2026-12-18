@@ -36,7 +36,7 @@
 ### Step by Step
 
 1. **Identify pillar topic** — Broad term with high volume. Pillar page: 3,000–5,000 words, covers the topic broadly, links to every cluster post.
-2. **Map cluster posts** — Find subtopics via PAA boxes, GSC queries. Pattern: "what is [topic]", "how to [topic]", "best [topic] tools", "[topic] vs [alternative]".
+2. **Map cluster posts** — Find subtopics via PAA boxes, GSC queries (the question and long-query regexes in `references/geo-aeo-playbook.md` → Q1 pull real questions). Pattern: "what is [topic]", "how to [topic]", "best [topic] tools", "[topic] vs [alternative]".
 3. **Assign funnel intent** — TOFU / MOFU / BOFU. Aim for a mix.
 4. **Build pillar first**, then cluster posts (1,500–2,500 words each).
 5. **Enforce bidirectional linking** — Pillar → all cluster posts. All cluster posts → pillar.
