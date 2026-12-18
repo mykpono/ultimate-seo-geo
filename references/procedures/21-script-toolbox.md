@@ -206,7 +206,7 @@ python scripts/citation_sampling.py runs.csv --domain example.com --json
 python scripts/hidden_instructions.py https://example.com --json
 
 # AI assistant referral sessions in GA4 (Tier 2; a floor, untagged clicks read as Direct)
-python scripts/ga4_report.py --property 123456789 --ai-referrals --json
+python scripts/ga4_report.py --property 123456789 --ai-referrals --json  # or --google-ai-uk
 
 # Check llms.txt (non-Google engines only — Google Search ignores it)
 python scripts/llms_txt_checker.py https://example.com
@@ -269,6 +269,9 @@ python scripts/gsc_query.py sc-domain:example.com --generative-ai --top-pages 20
 
 # Same data from a CSV exported in Search Console, when there is no API sign-in
 python scripts/gsc_ai_import.py ai-performance-export.csv --json
+
+# Totals per search type, with the AI subset
+python scripts/gsc_query.py sc-domain:example.com --by-search-type --json
 
 # Google updates and Search Console measurement events near a date (a step there may not be the site)
 python scripts/gsc_events.py --near 2026-12-06 --json

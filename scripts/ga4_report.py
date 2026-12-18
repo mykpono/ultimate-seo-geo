@@ -15,6 +15,7 @@ Usage:
     python scripts/ga4_report.py --property 123456789 --days 28 --json
     python scripts/ga4_report.py --property 123456789 --organic-only --json
     python scripts/ga4_report.py --property 123456789 --ai-referrals --json
+    python scripts/ga4_report.py --property 123456789 --google-ai-uk --json
     python scripts/ga4_report.py --property 123456789 --top-landing 20 --json
     python scripts/ga4_report.py --property 123456789 --metrics sessions,users --json
 """
@@ -70,7 +71,14 @@ AI_REFERRAL_SOURCES = {
     "chat.mistral.ai": "Mistral Le Chat",
     "chat.deepseek.com": "DeepSeek",
     "meta.ai": "Meta AI",
+    "grok.com": "Grok",
 }
+
+# GA4's own "AI Assistant" default channel: GA4 sets the medium to "ai-assistant" when the
+# referrer is on its list of AI assistants (ChatGPT, Gemini, DeepSeek, Copilot, Grok...).
+# It excludes Google's AI Overviews and AI Mode, which GA4 counts as Organic Search.
+# https://support.google.com/analytics/answer/9756891
+AI_ASSISTANT_MEDIUM = "ai-assistant"
 
 # A host or any subdomain of it (www.perplexity.ai), never a lookalike
 # (notchatgpt.com, chatgpt.com.example.net). GA4 evaluates it as RE2.
@@ -80,14 +88,36 @@ AI_REFERRAL_LIMIT = (
     "Counts only AI clicks that carried a referrer or utm_source. App clicks and copied links "
     "arrive without either and read as Direct, so treat these numbers as a floor."
 )
+GOOGLE_AI_ORGANIC_LIMIT = (
+    "Google's AI Overviews and AI Mode are not here: GA4 counts them as Organic Search. "
+    "Use --google-ai-uk (UK clicks only) or gsc_query.py --generative-ai (all clicks, from Google)."
+)
+
+# Google adds googsrc=ai-uk to organic links clicked in AI Overviews, AI Mode and Discover's AI
+# features by users in the UK (from about December 1, 2026). GA4's landingPage drops the query
+# string, so the match runs on landingPagePlusQueryString.
+# https://developers.google.com/search/docs/monitor-debug/identify-google-search-traffic
+GOOGLE_AI_UK_PATTERN = r".*[?&]googsrc=ai-uk(&.*)?"
+GOOGLE_AI_UK_LIMITS = [
+    "UK users only, and only clicks that kept the parameter: redirects or trackers that drop the query "
+    "string lose it. A part of Google AI-feature traffic, never the total; the total is "
+    "gsc_query.py --generative-ai.",
+    "Reported, not confirmed by Google: shared links can carry the parameter to visitors outside the UK.",
+]
 
 
-def ai_engine_for(source: str | None) -> str | None:
-    """Name the AI assistant a GA4 sessionSource belongs to, or None."""
+def ai_engine_for(source: str | None, medium: str | None = None) -> str | None:
+    """Name the AI assistant a GA4 session came from, or None.
+
+    A source on our list names its engine. A source GA4 tagged ai-assistant that is not on
+    our list (an assistant added to GA4's list later) is named by its host.
+    """
     host = (source or "").strip().lower()
     for domain, engine in AI_REFERRAL_SOURCES.items():
         if host == domain or host.endswith("." + domain):
             return engine
+    if (medium or "").strip().lower() == AI_ASSISTANT_MEDIUM:
+        return f"Other AI assistant ({host or 'unknown'})"
     return None
 
 
@@ -100,11 +130,38 @@ def ai_referral_filter_spec() -> dict:
     return {"field_name": "sessionSource", "match_type": "FULL_REGEXP", "value": AI_REFERRAL_PATTERN}
 
 
+def ai_referral_filter_specs() -> list[dict]:
+    """Either condition counts a session as an AI referral (combined with OR):
+    a source on our list, or GA4's own ai-assistant medium."""
+    return [ai_referral_filter_spec(),
+            {"field_name": "sessionMedium", "match_type": "EXACT", "value": AI_ASSISTANT_MEDIUM}]
+
+
+def google_ai_uk_filter_spec() -> dict:
+    return {"field_name": "landingPagePlusQueryString", "match_type": "FULL_REGEXP", "value": GOOGLE_AI_UK_PATTERN}
+
+
+def strip_googsrc(landing: str) -> str:
+    """The landing page path without its query string, so one page's rows add up."""
+    return (landing or "").split("?", 1)[0] or "/"
+
+
+def summarize_google_ai_uk(rows: list[dict]) -> list[dict]:
+    """Sessions per landing page (query string removed), most first."""
+    pages: dict = {}
+    for row in rows:
+        path = strip_googsrc(row.get("landingPagePlusQueryString", ""))
+        row["landing_page"] = path
+        if isinstance(row.get("sessions"), int):
+            pages[path] = pages.get(path, 0) + row["sessions"]
+    return [{"landing_page": p, "sessions": n} for p, n in sorted(pages.items(), key=lambda kv: -kv[1])]
+
+
 def summarize_ai_rows(rows: list[dict]) -> dict:
     """Tag each row with its AI engine and total sessions per engine."""
     by_engine = {}
     for row in rows:
-        engine = ai_engine_for(row.get("sessionSource"))
+        engine = ai_engine_for(row.get("sessionSource"), row.get("sessionMedium"))
         row["ai_engine"] = engine
         if engine and isinstance(row.get("sessions"), int):
             by_engine[engine] = by_engine.get(engine, 0) + row["sessions"]
@@ -189,6 +246,7 @@ def run_ga4_report(
     organic_only: bool = False,
     row_limit: int = 100,
     ai_referrals: bool = False,
+    google_ai_uk: bool = False,
 ) -> dict:
     """
     Run a GA4 Data API report and return structured results.
@@ -222,17 +280,22 @@ def run_ga4_report(
                 ),
             )
         )
-    elif ai_referrals:
-        spec = ai_referral_filter_spec()
-        dimension_filter = FilterExpression(
-            filter=Filter(
+    elif ai_referrals or google_ai_uk:
+        from google.analytics.data_v1beta.types import FilterExpressionList
+
+        def expression(spec):
+            return FilterExpression(filter=Filter(
                 field_name=spec["field_name"],
                 string_filter=Filter.StringFilter(
                     value=spec["value"],
                     match_type=getattr(Filter.StringFilter.MatchType, spec["match_type"]),
                 ),
-            )
-        )
+            ))
+        if google_ai_uk:
+            dimension_filter = expression(google_ai_uk_filter_spec())
+        else:
+            dimension_filter = FilterExpression(or_group=FilterExpressionList(
+                expressions=[expression(s) for s in ai_referral_filter_specs()]))
 
     try:
         request = RunReportRequest(
@@ -286,13 +349,17 @@ def run_ga4_report(
         "metrics": metrics,
         "organic_only": organic_only,
         "ai_referrals": ai_referrals,
+        "google_ai_uk": google_ai_uk,
         "row_count": len(rows),
         "rows": rows,
         "totals": totals,
     }
     if ai_referrals:
         result["sessions_by_ai_engine"] = summarize_ai_rows(rows)
-        result["limits"] = [AI_REFERRAL_LIMIT]
+        result["limits"] = [AI_REFERRAL_LIMIT, GOOGLE_AI_ORGANIC_LIMIT]
+    if google_ai_uk:
+        result["sessions_by_landing_page"] = summarize_google_ai_uk(rows)
+        result["limits"] = list(GOOGLE_AI_UK_LIMITS)
     return result
 
 
@@ -311,6 +378,13 @@ def print_human(result: dict) -> None:
         for engine, sessions in (result.get("sessions_by_ai_engine") or {}).items():
             print(f"  {engine}: {sessions:,} sessions")
         print(f"Note: {AI_REFERRAL_LIMIT}")
+        print(f"Note: {GOOGLE_AI_ORGANIC_LIMIT}")
+    if result.get("google_ai_uk"):
+        print("Filter: googsrc=ai-uk (UK clicks from Google AI Overviews, AI Mode and Discover AI features)")
+        for page in (result.get("sessions_by_landing_page") or [])[:15]:
+            print(f"  {page['sessions']:>8,}  {page['landing_page']}")
+        for note in result.get("limits") or []:
+            print(f"Note: {note}")
     print("=" * 70)
 
     rows = result.get("rows", [])
@@ -380,8 +454,14 @@ def main():
     )
     parser.add_argument(
         "--ai-referrals", action="store_true",
-        help="Sessions referred by AI assistants (ChatGPT, Perplexity, Claude, Gemini, Copilot and others), "
-             "grouped by source and landing page. A floor: clicks without a referrer or UTM read as Direct.",
+        help="Sessions referred by AI assistants (ChatGPT, Perplexity, Claude, Gemini, Copilot, Grok and others, "
+             "plus anything GA4 tags ai-assistant), grouped by source and landing page. A floor: clicks without "
+             "a referrer or UTM read as Direct. Google's AI Overviews and AI Mode are Organic Search in GA4.",
+    )
+    parser.add_argument(
+        "--google-ai-uk", action="store_true",
+        help="Sessions that landed with googsrc=ai-uk: UK clicks from Google AI Overviews, AI Mode and "
+             "Discover's AI features, per landing page. UK only and a part of the total.",
     )
     parser.add_argument(
         "--top-landing", type=int,
@@ -409,6 +489,8 @@ def main():
     args = parser.parse_args()
     if args.ai_referrals and (args.organic_only or args.top_landing):
         parser.error("--ai-referrals cannot be combined with --organic-only or --top-landing")
+    if args.google_ai_uk and (args.ai_referrals or args.organic_only or args.top_landing):
+        parser.error("--google-ai-uk cannot be combined with --ai-referrals, --organic-only or --top-landing")
 
     start, end = date_window(args.days, args.end_date, args.start_date)
 
@@ -428,9 +510,11 @@ def main():
         dimensions = ["landingPage"]
         row_limit = args.top_landing
     if args.ai_referrals:
-        dimensions = ["sessionSource", "landingPage"]
-        if "sessions" not in metrics:
-            metrics = ["sessions"] + metrics
+        dimensions = ["sessionSource", "sessionMedium", "landingPage"]
+    if args.google_ai_uk:
+        dimensions = ["landingPagePlusQueryString"]
+    if (args.ai_referrals or args.google_ai_uk) and "sessions" not in metrics:
+        metrics = ["sessions"] + metrics
 
     result = run_ga4_report(
         property_id=args.property,
@@ -441,6 +525,7 @@ def main():
         organic_only=args.organic_only,
         row_limit=row_limit,
         ai_referrals=args.ai_referrals,
+        google_ai_uk=args.google_ai_uk,
     )
 
     if args.json:

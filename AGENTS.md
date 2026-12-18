@@ -2,7 +2,7 @@
 
 | Attribute | Details |
 | --- | --- |
-| **Version** | 1.39.0 |
+| **Version** | 1.40.0 |
 | **Updated** | 2026-12-18 |
 | **License** | MIT |
 | **Author** | Myk Pono |
