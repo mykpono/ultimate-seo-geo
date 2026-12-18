@@ -91,6 +91,19 @@ def test_lastmod_coverage_and_no_lastmod_info():
     assert [i["severity"] for i in issues] == ["info"]
 
 
+
+def test_lastmod_missing_on_part_of_the_sitemap_is_a_warning():
+    """86 of 120 URLs had no lastmod on a live site, the homepage among them, and
+    the check stayed silent because some URLs had one."""
+    entries = _entries(30, lambda i: f"2026-0{1 + i % 8}-{10 + i % 15:02d}" if i >= 20 else None)
+    entries[0]["url"] = f"{S}/"
+    _, issues = sc.analyze_lastmod(entries, check_pages=False, now=NOW)
+    gap = [i for i in issues if "have no <lastmod>" in i["finding"]]
+    assert len(gap) == 1 and gap[0]["severity"] == "warning"
+    assert gap[0]["finding"].startswith("20 of 30") and f"{S}/" in gap[0]["finding"]
+    _, few = sc.analyze_lastmod(_entries(30, lambda i: None if i == 0 else "2026-03-12"), check_pages=False, now=NOW)
+    assert not any("have no <lastmod>" in i["finding"] for i in few)
+
 def test_identical_lastmod_everywhere_is_a_warning():
     r, issues = sc.analyze_lastmod(_entries(40, "2026-09-17"), check_pages=False, now=NOW)
     assert r["most_common_share"] == 1.0
@@ -321,3 +334,14 @@ def test_a_section_gap_names_its_pages_in_the_report():
     examples = gr.finding_examples(gap, "sitemap", {"url": S + "/", "timestamp": "T"})
     assert [e["url"] for e in examples][:2] == [f"{S}/integrations/i2", f"{S}/integrations/i3"]
     assert {e["url_source"] for e in examples} == {"check"}
+
+
+def test_numbered_copy_of_a_listed_url_is_flagged():
+    """A live site listed /understanding-customer-experience-in-saas/ and the same
+    post at -2; plain Claude reported it from the sitemap, the skill did not."""
+    entries = [{"url": f"{S}/{slug}/"} for slug in
+               ("understanding-cx", "understanding-cx-2", "pricing-copy", "pricing", "top-10", "chapter-2", "1-3")]
+    [issue] = sc.numbered_duplicates(entries)
+    assert issue["severity"] == "warning" and issue["finding"].startswith("2 sitemap URL(s)")
+    assert f"{S}/understanding-cx-2" in issue["urls"] and f"{S}/pricing-copy" in issue["urls"]
+    assert sc.numbered_duplicates([{"url": f"{S}/chapter-2/"}, {"url": f"{S}/top-10/"}]) == []

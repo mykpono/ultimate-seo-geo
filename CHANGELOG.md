@@ -1,8 +1,9 @@
 # Changelog
 
-## [1.37.0] - 2026-12-16
+## [1.37.2] - 2026-12-18
 
-A GEO / AEO playbook. Minor per D-020: new guidance, no script or score changes.
+A GEO / AEO playbook: new guidance, no script or score changes. Numbered 1.37.2 because
+1.37.0 (decision content) and 1.37.1 (live-audit fixes) shipped first.
 
 ### Added
 - **`references/geo-aeo-playbook.md`**: one place for field methods around AI search, in five
@@ -23,6 +24,80 @@ A GEO / AEO playbook. Minor per D-020: new guidance, no script or score changes.
   backlink sources next to CommonCrawl.
 - `keyword-strategy.md`: Google Trends named as the source for the Trend Direction factor.
 - `optional-extensions-mcp.md`: Jina Reader as a no-key way to read a public page as Markdown.
+## [1.37.1] - 2026-12-16
+
+The skill answers even when it cannot open its own files, and writes a High-Risk file the user asked for.
+
+### Fixed
+- **No more replies that stop at "I'll start by reading…".** With no file or shell access (a plain chat,
+  an API call), the skill tried to open its procedure files and ended there with no answer. On the
+  SEO-GEO benchmark's 15 advice questions, 11 of 45 replies were like this and scored 0. `SKILL.md`
+  and `AGENTS.md` now say a file read or script is a step, never the answer: without them, answer in
+  full from knowledge and say in one line that nothing was measured.
+- **A robots.txt the user asks for is written, not withheld.** The High-Risk gate held back every
+  robots.txt, redirect map, noindex, canonical or hreflang file until the user confirmed, even when
+  the user had asked for exactly that file. A request for the file is now the confirmation: the
+  skill lists the consequences, then outputs it. Changes the skill proposes still need a yes first.
+  Updated in `SKILL.md`, `AGENTS.md`, procedure 02 and quality gate 11.
+- **Sitemaps where only some URLs have `<lastmod>` are flagged.** `sitemap_checker.py --lastmod`
+  spoke up only when no URL had one. On a live site, 86 of 120 URLs had none, the homepage among
+  them, and the audit said nothing. It now reports a warning when at least 20% of URLs lack it,
+  homepage first in the examples.
+- **Long titles and descriptions on sampled pages.** `page_sample.py` now flags titles over 60
+  characters and meta descriptions over 160 on every sampled page, not only the homepage.
+- **More checks on the sampled pages**, each one something plain Claude found on a live site and the
+  scripts did not look for. `page_sample.py` now reports:
+  - two Article, BlogPosting, NewsArticle, Product, Recipe or Event JSON-LD blocks on one page, as
+    medium when they disagree (one live site had two Article blocks with different dates and images);
+  - relative URLs in JSON-LD `image`, `logo`, `url`, `thumbnailUrl` or `contentUrl`;
+  - a missing meta description, and `og:url` that differs from the canonical;
+  - one `dateModified` day on 80% or more of the sampled pages (a bulk reset: 8 of 8 on one site);
+  - the same main text at two URLs that each canonicalise to themselves, from the crawl;
+  - a favicon that does not load, at the URL the homepage declares (or `/favicon.ico` when none).
+- **Every host variant is followed.** `redirect_checker.py --host-variants` (run by `generate_report.py`)
+  follows the other three of http/https × www/apex. One that lands on another site or an error page is
+  high, one that serves a second copy without redirecting is medium, and a `www` name that does not
+  answer is low. On a live site, `www.` 302'd to a parked page that answered 404; no check looked.
+- **Numbered copies in the sitemap.** `sitemap_checker.py --structure` flags a listed URL whose slug is
+  another listed slug plus `-2` to `-9` or `-copy` (`/post/` and `/post-2/`), the usual sign of a
+  duplicated post that went live twice.
+
+### Changed
+- **The digest ends with how to write the audit.** A new `## Writing the audit` section: number only
+  problems confirmed on the site, list info items, open questions and unmeasured checks once under
+  "Not checked", name pages and values, and order by effect. When the scripts find fewer than four
+  problems, it says to read more pages instead of padding the list. In live-site A/B runs the skill's
+  write-up lost to plain Claude's for doing exactly that. Procedure 02 gains a matching pre-delivery check.
+## [1.37.0] - 2026-12-16
+
+Decision content on commercial pages. Minor per D-020: a guidance refresh and one new script.
+The new check is display-only; the Health Score and its weights are unchanged.
+
+### Added
+- **`scripts/decision_content.py`** looks for five kinds of decision content on a category,
+  product, comparison or best-of page: named top picks, how-to-choose criteria, pros and cons,
+  who each option suits, and a comparison table. It lists what is missing for that kind of page.
+  - The page kind comes from the URL, the H1 and JSON-LD, or from `--type`. Any other page is
+    reported as not applicable. A requested `/x-vs-y` address that redirects is still read as a
+    comparison page.
+  - Pros count only when cons are labelled too. Product pages are not asked for cons.
+  - Display-only: no score, every finding is Low, English pages only. It matches wording, so the
+    guidance says to open the page before reporting a finding.
+  - Tuned on live shop, product, comparison and roundup pages before release.
+- **`references/decision-content.md`** (loaded on demand): the build order for a thin category
+  page (structure, then criteria, then fit), what each page kind needs, and the evidence with its
+  limits. The evidence is one 2026 blind-ranking test with a single AI model, so the file says not
+  to quote its win rates as expected results.
+
+### Changed
+- **Category page guidance.** §24 and the e-commerce template no longer recommend a generic
+  "200–300 word intro". They recommend a decision block: named picks, how to choose, who each
+  suits.
+- **FAQ blocks on commercial pages.** §3 and §24 now put decision content ahead of an FAQ block on
+  category, product, comparison and best-of pages. FAQPage markup is still a citability signal
+  (D-016); only the order of work changes.
+- The E-commerce context-budget ceiling rises from 30,000 to 31,000 bytes for the new pointers;
+  the long material is in the on-demand file.
 
 ## [1.36.0] - 2026-12-09
 

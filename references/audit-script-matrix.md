@@ -41,6 +41,7 @@ Each major automated check has a **script** you can run alone (usually with `--j
 | Entity links · about/mentions | §5 | `page_entities.py` | `python scripts/page_entities.py URL --json` |
 | Sampled pages: headings, alt, JSON-LD vs page | §2 | `page_sample.py` | `python scripts/page_sample.py URL --graph graph.json --json` |
 | Citability and structure (prose walls, paragraph length, headings, lead; article pages) | §3 | `citability_checker.py` | `python scripts/citability_checker.py --url URL --json` (or a saved HTML file) |
+| Decision content on category, product, comparison and best-of pages (named picks, how to choose, pros and cons, who it suits; English; display-only) | §3, §24 | `decision_content.py` | `python scripts/decision_content.py URL --json` (`--file page.html --type category` for a saved page) |
 | Link equity / graph / orphans (complete crawls only; otherwise `inconclusive`) | §9, §11 | `link_profile.py` | `python scripts/link_profile.py URL --json` |
 | Hreflang | §14 | `hreflang_checker.py` | `python scripts/hreflang_checker.py URL --json` |
 | Near-duplicate / thin + canonical | §6, §11 | `duplicate_content.py` | `python scripts/duplicate_content.py URL --json` |

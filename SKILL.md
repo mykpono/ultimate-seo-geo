@@ -1,15 +1,15 @@
 ---
 name: ultimate-seo-geo
 description: Audits and optimizes websites for search engine visibility (SEO) and AI search citation (GEO, also called AEO or answer engine optimization), covering technical health, E-E-A-T content scoring, domain authority, structured data, rich results, and entity signals. Use when running SEO audits, diagnosing traffic drops or ranking losses, generating Schema.org JSON-LD, checking Core Web Vitals, crawlability, robots.txt, sitemaps, hreflang, backlinks, planning content strategy or site migrations, fixing indexing issues, or optimizing for AI search: AI Overviews, AI Mode, ChatGPT, and Perplexity. NOT for paid ads (PPC/SEM), social media strategy, email marketing, or general web development unrelated to search.
-version: 1.37.0
+version: 1.37.2
 ---
 
 # Ultimate SEO + GEO — LLM-Agnostic SEO Agent
 
 | Attribute | Details |
 | --- | --- |
-| **Version** | 1.37.0 |
-| **Updated** | 2026-12-16 |
+| **Version** | 1.37.2 |
+| **Updated** | 2026-12-18 |
 | **License** | MIT |
 | **Author** | Myk Pono |
 | **Lab** | [lab.mykpono.com](https://lab.mykpono.com) |
@@ -23,6 +23,8 @@ and practitioner best practices into one universal framework. Every finding come
 clear fix directive — not just diagnosis.
 
 **This file is the routing shell.** Procedures for §1–§26 live under `references/procedures/` and domain tables under `references/*.md`; read only what the task needs (see Routing below).
+
+**Always answer.** A file read or script is a step, never the answer. Without file or shell access, answer in full from what you know and these rules, and say in one line that nothing was measured. Never end a reply on "I'll start by reading…" or a tool call.
 
 ## 0. Before You Start
 
@@ -44,7 +46,7 @@ Read **one** procedure file and at most **two** topical `references/*.md` files 
 | Strategy / roadmap | `procedures/16-strategy-roadmap.md` | — |
 | Links / authority | `procedures/09-link-building-internal.md`, `link-building.md` or `cite-domain-rating.md` | `internal_links.py`, `broken_links.py`, `link_profile.py` |
 | Local and maps | `procedures/12-local-seo.md` or `25-maps-intelligence.md`, `local-seo.md` | `local_signals_checker.py`, `maps_checker.py` |
-| E-commerce | `procedures/24-ecommerce-seo.md` | `ecommerce_schema.py`, `validate_schema.py` |
+| E-commerce | `procedures/24-ecommerce-seo.md` | `ecommerce_schema.py`, `validate_schema.py`, `decision_content.py` |
 | Images · international · programmatic | `procedures/13-…`, `14-…`, `15-…` with `image-seo.md`, `international-seo.md`, `programmatic-seo.md` | `image_checker.py`, `hreflang_checker.py`, `programmatic_seo_auditor.py` |
 | Migration | `procedures/20-site-migration.md`, `site-migration.md` | `redirect_checker.py` |
 | Traffic drop, analytics, GSC / GA4 | `procedures/10-analytics-reporting.md`, `analytics-reporting.md` | `gsc_insights.py`, `ga4_report.py`, `google_api_tier.py` |
@@ -162,7 +164,7 @@ Every finding: **Finding** / **Evidence** / **Impact** / **Fix** / **Confidence*
 
 ### High-Risk execute gate
 
-**High-Risk** changes (robots.txt, canonical tags, redirect maps, noindex, hreflang, bulk CMS templates): describe in plain language and confirm with the user before outputting code or file contents. **Safe** changes (meta, alt text, most schema, content rewrites, llms.txt): may output directly. Full classification table: `references/procedures/02-full-site-audit.md` (Mode 3).
+**High-Risk** changes (robots.txt, canonical tags, redirect maps, noindex, hreflang, bulk CMS templates): describe in plain language and confirm with the user before outputting code or file contents. A request for that file ("write a robots.txt that…") is the confirmation: state its consequences, then output it. **Safe** changes (meta, alt text, most schema, content rewrites, llms.txt): may output directly. Full classification table: `references/procedures/02-full-site-audit.md` (Mode 3).
 
 ### Before delivering any Mode 1 audit
 
