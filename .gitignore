@@ -65,3 +65,11 @@ ultimate-seo-geo-workspace/
 # A/B eval run output (ab-eval/run.py)
 ab-eval/runs/
 ab-eval/dist/
+
+# Skill benchmark (skill-benchmark/): keys, run output, local configs that name other skills
+skill-benchmark/.env
+skill-benchmark/runs/
+skill-benchmark/config.compare-*.yaml
+skill-benchmark/*.tgz
+*.egg-info/
+.pytest_cache/
