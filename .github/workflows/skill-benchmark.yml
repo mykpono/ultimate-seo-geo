@@ -1,0 +1,35 @@
+name: Skill Benchmark Tests
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'skill-benchmark/**'
+      - '.github/workflows/skill-benchmark.yml'
+  pull_request:
+    paths:
+      - 'skill-benchmark/**'
+      - '.github/workflows/skill-benchmark.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    name: Benchmark test suite
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: skill-benchmark
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install
+        run: pip install -e ".[dev]"
+
+      - name: Run pytest (offline, no API keys)
+        run: python -m pytest

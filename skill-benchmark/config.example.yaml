@@ -1,0 +1,54 @@
+# Example run configuration for the layered scorecard. Copy and edit paths/URLs.
+# For skill vs plain Claude, use `seo-geo-benchmark compare` instead (see README).
+
+run_id: null  # default: timestamp-based
+
+# A GitHub URL fetches SKILL.md only. A skill that keeps its knowledge in
+# references/ should be cloned and given as a local folder, so all of it is read.
+plugins:
+  - url: https://github.com/owner/seo-skill-one
+  - path: /absolute/path/to/a/cloned/skill-folder
+  - path: fixtures/minimal_skill.md
+
+# Layer weights (must sum to 1.0)
+weights:
+  l1: 0.20
+  l2: 0.25
+  l3: 0.15
+  l4: 0.25
+  l5: 0.15
+
+# Judge: scores L1–L3 and grades L4 answers.
+# provider claude_cli needs no API key (it uses the signed-in `claude` command);
+# use provider anthropic with a full model id (e.g. claude-sonnet-5-5) to call the API.
+judge:
+  provider: claude_cli
+  model: sonnet
+  max_tokens: 8192
+
+# Layer 4: the model that answers as each plugin (system prompt = plugin instructions;
+# a plugin given as a local folder is sent whole, SKILL.md plus references/).
+l4:
+  provider: claude_cli
+  model: sonnet
+  max_tokens: 8192
+
+# Layer 5 (cross-platform) is off: no platforms listed, so its weight is shared
+# across L1–L4. To run it, list platforms with current model ids, for example:
+#   platforms:
+#     claude: {provider: claude_cli, model: sonnet}
+#     gpt:    {provider: openai, model: <current OpenAI model id>}
+#     gemini: {provider: gemini, model: <current Gemini model id>}
+l5:
+  platforms: {}
+  openai_compatible:
+    base_url: https://api.groq.com/openai/v1
+    api_key_env: GROQ_API_KEY
+
+# Optional pairwise calibration when top-two spread exceeds this (0–13 scale per prompt)
+pairwise_threshold: null  # e.g. 4 to enable
+
+# Resume: skip calls whose cache file exists
+resume: true
+
+output_dir: runs

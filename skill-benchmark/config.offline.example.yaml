@@ -1,0 +1,43 @@
+# Three local fixtures — use with mocked LLM in tests or for structure checks.
+
+run_id: offline-fixture
+
+plugins:
+  - path: fixtures/minimal_skill.md
+  - path: fixtures/minimal_skill_b.md
+  - path: fixtures/minimal_skill_c.md
+
+weights:
+  l1: 0.20
+  l2: 0.25
+  l3: 0.15
+  l4: 0.25
+  l5: 0.15
+
+judge:
+  provider: anthropic
+  model: claude-sonnet-5-5
+  temperature: 0.2
+  max_tokens: 1024
+
+l4:
+  provider: anthropic
+  model: claude-sonnet-5-5
+  temperature: 0.3
+  max_tokens: 1024
+
+l5:
+  platforms:
+    claude:
+      provider: anthropic
+      model: claude-sonnet-5-5
+    gpt4o:
+      provider: openai
+      model: gpt-4o
+  openai_compatible:
+    base_url: https://api.groq.com/openai/v1
+    api_key_env: GROQ_API_KEY
+
+pairwise_threshold: null
+resume: false
+output_dir: runs
