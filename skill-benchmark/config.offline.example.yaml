@@ -31,9 +31,9 @@ l5:
     claude:
       provider: anthropic
       model: claude-sonnet-5-5
-    gpt4o:
+    gpt:
       provider: openai
-      model: gpt-4o
+      model: gpt-6-luna
   openai_compatible:
     base_url: https://api.groq.com/openai/v1
     api_key_env: GROQ_API_KEY
