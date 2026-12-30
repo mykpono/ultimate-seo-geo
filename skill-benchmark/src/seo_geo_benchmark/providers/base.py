@@ -60,10 +60,13 @@ class OpenAIProvider(Provider):
         if not key:
             raise RuntimeError("OPENAI_API_KEY is not set")
         client = OpenAI(api_key=key)
+        # Reasoning models reject max_tokens and a custom temperature, so a temperature
+        # is only sent when the config sets one.
+        sampling = {} if spec.temperature is None else {"temperature": spec.temperature}
         r = client.chat.completions.create(
             model=spec.model,
-            temperature=_temperature(spec, 0.2),
-            max_tokens=_max_tokens(spec, 8192),
+            max_completion_tokens=_max_tokens(spec, 8192),
+            **sampling,
             messages=[
                 {"role": "system", "content": system},
                 {"role": "user", "content": user},
